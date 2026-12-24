@@ -147,7 +147,7 @@ export const actions = {
     if (s.overlay) { s.overlay = false; save(); rerender(); return; }
     if (await overlayGranted()) { s.overlay = true; save(); rerender(); return; }
     toast('فعّل «الظهور فوق التطبيقات» لسكينة ثم ارجع', 'bubble');
-    state.app.overlayPending = true;
+    state.app.overlayPending = 'bubble';
     save();
     await openOverlaySettings();
   },

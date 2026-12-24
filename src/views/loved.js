@@ -1,9 +1,8 @@
 // «دعواتي»: أشخاص تدعو لهم بظهر الغيب، ودعواتك الخاصة لكل منهم. محفوظة على الجهاز فقط ولا تُشارَك تلقائياً.
 // #/loved قائمة الأشخاص، و#/loved/ID صفحة الشخص
-import { state, save } from '../store.js';
+import { state, save, dayKey } from '../store.js';
 import { icon } from '../icons.js';
 import { num, esc } from '../text.js';
-import { dateKey } from '../dates.js';
 import { FORMS, HADITH_GHAIB, HADITH_GHAIB_SRC } from '../data/loved-duas.js';
 import { fullHead, refresh, go } from './common.js';
 import { openSheet, toast, confirmSheet, tapFeedback } from '../ui.js';
@@ -17,7 +16,7 @@ const uid = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).
 
 function lastLabel(p) {
   if (!p.last) return 'لم تدعُ بعد';
-  if (p.last === dateKey()) return 'دعوت اليوم';
+  if (p.last === dayKey()) return 'دعوت اليوم';
   const [y, m, d] = p.last.split('-').map(Number);
   return `آخر دعاء ${num(`${d}/${m}/${y}`)}`;
 }
@@ -103,7 +102,7 @@ export const actions = {
     const p = byId(el.dataset.id);
     if (!p) return;
     p.count += 1;
-    p.last = dateKey();
+    p.last = dayKey();
     save();
     tapFeedback('item');
     toast('تقبّل الله دعاءك، ولك بمثل', 'heart');

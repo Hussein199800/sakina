@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { computeZakat, NISAB_GOLD_G, NISAB_SILVER_G, price24, CURRENCIES } from '../src/zakat.js';
 import { distribute } from '../src/group.js';
 import { num, parseNum, fmtNum, fmtPct, plural, pagesLabel, setDigits } from '../src/text.js';
-import { state, sanitize, DEFAULTS } from '../src/store.js';
+import { RELEASES_URL } from '../src/version.js';
+import { state, sanitize, DEFAULTS, dayKey } from '../src/store.js';
 import { streak, countOnce, buildNotifications, buildOverlays, MAX_SCHEDULED } from '../src/services.js';
 import { CATEGORY_BY_ID } from '../src/data/adhkar.js';
-import { dateKey } from '../src/dates.js';
 
 test('الزكاة: النصاب والمقدار والتحويل بين العيارات', () => {
   const base = { goldPrice: 4000, silverPrice: 50, basis: 'gold', cash: 0, gold: {}, silver: 0, trade: 0, receivables: 0, debts: 0 };
@@ -111,13 +111,13 @@ test('أيام الالتزام لا تنقطع عند تغيّر التوقيت
 
 test('إتمام أذكار الصباح من المفضلة يُسجَّل في رحلتي', () => {
   const items = CATEGORY_BY_ID.morning.items;
-  state.progress = { date: dateKey(), counts: {} };
+  state.progress = { date: dayKey(), counts: {}, max: {}, at: 0 };
   state.history = {};
   state.favorites = [items[items.length - 1].id];
   for (const it of items.slice(0, -1)) state.progress.counts[it.id] = it.n;
   const last = items[items.length - 1];
   for (let i = 0; i < last.n; i++) countOnce(last, 'favorites');
-  assert.equal(state.history[dateKey()].m, 1);
+  assert.equal(state.history[dayKey()].m, 1);
 });
 
 test('التنبيهات: الصلوات لها الأولوية ولا يتجاوز العدد الحد', () => {
@@ -141,21 +141,22 @@ test('تحويل سعر الذهب من عيار ٢١ أو ١٨ إلى ٢٤، و
   assert.ok(names.indexOf('الليرة السورية الجديدة') !== -1 && names.indexOf('الدولار الأمريكي') !== -1);
 });
 
-test('الفقاعة العائمة: مواعيد أسبوع لأذكار الصباح والمساء، وتُتخطّى إذا أُتمّت أذكار اليوم', () => {
+test('الفقاعة العائمة: مواعيد شهر لأذكار الصباح والمساء، وتُتخطّى إذا أُتمّت أذكار اليوم', () => {
   const s = state.settings;
   s.overlay = true;
   s.notif.morning = { on: true, time: '06:30' };
   s.notif.evening = { on: true, time: '17:00' };
   s.notif.sleep = { on: false, time: '22:30' };
-  state.progress = { date: dateKey(), counts: {} };
+  state.progress = { date: dayKey(), counts: {}, max: {}, at: 0 };
   const now = new Date(2026, 9, 31, 5, 0);
   let list = buildOverlays(now);
-  assert.equal(list.length, 14);
+  assert.equal(list.length, 60);
+  assert.equal(list[0].local, '2026-10-31T06:30', 'الساعة المحلية محفوظة لتغيّر المنطقة الزمنية');
   assert.deepEqual([list[0].at.getHours(), list[0].at.getMinutes(), list[0].route], [6, 30, '/read/morning']);
   assert.equal(new Set(list.map((o) => o.id)).size, list.length);
   // بعد السابعة صباحاً: لا موعد صباح اليوم
   list = buildOverlays(new Date(2026, 9, 31, 7, 0));
-  assert.equal(list.filter((o) => o.route === '/read/morning').length, 6);
+  assert.equal(list.filter((o) => o.route === '/read/morning').length, 29);
   // الإيقاف يلغي كل المواعيد
   s.overlay = false;
   assert.equal(buildOverlays(now).length, 0);
@@ -444,7 +445,10 @@ test('بطاقة الدعاء: العنوان والاسم المخفي والص
   assert.equal(cardHeading({ ...base, type: 'text', name: '' }), '');
   // نص المشاركة لا يحوي غير ما في البطاقة
   const txt = cardPlainText({ ...base, signature: 'أخوك' });
-  assert.deepEqual(txt.split('\n\n'), ['دعوة طيبة لعبد الرحمن بن محمد بن عبد الله الطويل', 'جَزَاكَ اللَّهُ خَيْرًا.', 'رواه الترمذي', '— أخوك']);
+  const lines = ['دعوة طيبة لعبد الرحمن بن محمد بن عبد الله الطويل', 'جَزَاكَ اللَّهُ خَيْرًا.', 'رواه الترمذي', '— أخوك'];
+  assert.deepEqual(txt.split('\n\n'), lines.concat(`سكينة: ${RELEASES_URL}`));
+  // إخفاء الرابط من البطاقة يخفيه من النص أيضاً
+  assert.deepEqual(cardPlainText({ ...base, signature: 'أخوك', link: false }).split('\n\n'), lines);
 });
 
 test('الصيغة: له ولها ولهم تُطبَّق على أدعية الغائب فقط', () => {
@@ -787,11 +791,156 @@ test('FEAT-04: بيانات الويدجت مرتبة لشهر، وتبدأ بآ
   const { widgetData } = await import('../src/services.js');
   const now = new Date(2026, 9, 31, 13, 0);
   const d = widgetData(now);
-  assert.ok(d.items.length >= 145 && d.items.length <= 160, `${d.items.length}`);
+  assert.ok(d.items.length >= 145 && d.items.length <= 165, `${d.items.length}`);
   for (let i = 1; i < d.items.length; i++) assert.ok(d.items[i].at > d.items[i - 1].at);
-  assert.ok(d.items[0].at <= now.getTime() && d.items[1].at > now.getTime(), 'الأول آخر صلاة مضت');
+  const nx = d.items.findIndex((x) => x.at > now.getTime());
+  assert.ok(nx > 0, 'آخر صلاة مضت موجودة لتحديد الورد');
+  assert.deepEqual(d.items.filter((x) => x.d === d.items[nx].d).map((x) => x.k), ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'], 'يوم الصلاة القادمة كامل للويدجت العريض');
   const byK = Object.fromEntries(d.items.map((x) => [x.k, x.wird]));
   assert.deepEqual(byK, { fajr: 'morning', dhuhr: 'morning', asr: 'evening', maghrib: 'evening', isha: 'sleep' });
   assert.ok(typeof d.city === 'string' && typeof d.tz === 'string');
   assert.ok(d.items.every((x) => /^#?/.test(x.wird) && /^[a-z]+$/.test(x.wird)), 'مسار الورد آمن للرابط العميق');
+});
+
+// ---------- الإصدار ١٫٥٫٢ ----------
+const reset = () => { state.history = {}; state.progress = { date: '', counts: {}, max: {}, at: 0 }; state.readDay = { date: '', pages: [] }; };
+
+test('المختارات: أذكار موجودة بعددها الأصلي، وإتمامها لا يُحسب إتماماً للورد الكامل', async () => {
+  const { QUICK } = await import('../src/data/quick.js');
+  const { ITEM_BY_ID } = await import('../src/data/adhkar.js');
+  const { itemsOf, dayRec } = await import('../src/services.js');
+  for (const q of QUICK) {
+    reset();
+    assert.deepEqual(itemsOf(q.id).map((i) => i.id), q.items);
+    for (const id of q.items) { const it = ITEM_BY_ID[id]; assert.ok(it, id); for (let i = 0; i < it.n; i++) countOnce(it, q.id); }
+    const h = dayRec(dayKey());
+    assert.equal(h.w[q.id], 1);
+    assert.ok(!h.w[q.of], `${q.of} لا يُحسب`);
+    assert.equal(h.m + h.e, 0);
+  }
+  reset();
+});
+
+test('إعادة القراءة بعد التصفير لا تضاعف الإحصاء', async () => {
+  const { resetCat, dayRec } = await import('../src/services.js');
+  reset();
+  const it = CATEGORY_BY_ID.sleep.items[0];
+  for (let i = 0; i < it.n; i++) countOnce(it, 'sleep');
+  const r = dayRec(dayKey()).r;
+  resetCat('sleep');
+  for (let i = 0; i < it.n; i++) countOnce(it, 'sleep');
+  assert.equal(dayRec(dayKey()).r, r);
+  reset();
+});
+
+test('ورد بدأ قبل منتصف الليل يُكمل ليوم بدايته ما دام مفتوحاً', async () => {
+  const { today, holdDay } = await import('../src/store.js');
+  reset();
+  // منتصف الليل بتوقيت المدينة المختارة، لا بتوقيت الجهاز
+  let mid = Date.UTC(2026, 11, 24, 12);
+  while (dayKey(new Date(mid)) === dayKey(new Date(mid - 60000))) mid += 60000;
+  const eve = new Date(mid - 5 * 60000);
+  const after = mid + 10 * 60000;
+  const k = dayKey(eve);
+  today(eve.getTime());
+  state.progress.at = eve.getTime();
+  holdDay(true);
+  today(after);
+  assert.equal(state.progress.date, k, 'الورد المفتوح يبقى ليومه');
+  today(after + 3 * 3600000);
+  assert.notEqual(state.progress.date, k, 'لا يُمسك اليوم أكثر من ساعة بلا عدّ');
+  reset();
+  today(eve.getTime());
+  state.progress.at = eve.getTime();
+  holdDay(false);
+  today(after);
+  assert.notEqual(state.progress.date, k, 'لا إمساك إن لم يكن الورد مفتوحاً');
+  reset();
+});
+
+test('سجل الصفحات: مرة لكل صفحة في اليوم، ويبقى بعد إتمام الختمة', async () => {
+  const { logPage, startKhatma, pageRead } = await import('../src/khatma.js');
+  reset();
+  state.khatmas = [];
+  assert.equal(logPage(5), true);
+  assert.equal(logPage(5), false);
+  startKhatma({ perDay: 5, time: '20:00', remind: false, fromPage: 604 });
+  assert.equal(pageRead(604), 'finished');
+  assert.equal(state.history[dayKey()].q, 2);
+  assert.equal(state.khatmas.length, 1);
+  assert.equal(state.khatma, null);
+  state.khatmas = [];
+  state.khatmaDone = 0;
+  reset();
+});
+
+test('الحفظ: ١ ثم ٣ ثم ٧ ثم ١٤ ثم ٣٠ يوماً، والتعثر يعيد إلى الغد، والمراجعة الزائدة لا تقفز بالمواعيد', async () => {
+  const { addHifz, grade, plusDays, daysBetween, dueList, removeHifz } = await import('../src/hifz.js');
+  state.hifz = [];
+  assert.equal(addHifz(112, 1, 5), 'range');
+  assert.equal(addHifz(115, 1, 1), 'range');
+  assert.equal(addHifz(2, NaN, 3), 'range');
+  const h = addHifz(112, 1, 4);
+  assert.equal(addHifz(112, 1, 4), 'exists');
+  assert.equal(h.last, '', 'الإضافة لا تعني الحفظ');
+  let day = h.due;
+  for (const gap of [1, 3, 7, 14, 30, 30]) {
+    assert.equal(dueList(day).length, 1);
+    grade(h, true, day);
+    assert.equal(daysBetween(day, h.due), gap);
+    const due = h.due;
+    grade(h, true, day);
+    assert.equal(h.due, due, 'مراجعة زائدة في اليوم نفسه');
+    day = h.due;
+  }
+  grade(h, false, day);
+  assert.equal(h.due, plusDays(day, 1));
+  grade(h, true, h.due);
+  assert.equal(daysBetween(plusDays(day, 1), h.due), 1, 'يبدأ التدرج من جديد');
+  assert.equal(plusDays('2026-12-31', 1), '2027-01-01');
+  // بيانات تالفة تُسقط ولا تعطل الواجهة
+  const s = sanitize({ ...structuredClone(DEFAULTS), hifz: [{ s: 200, from: 1, to: 2 }, { s: 1, from: 1, to: 7, due: 'x', step: 99 }, null] });
+  assert.equal(s.hifz.length, 1);
+  assert.equal(s.hifz[0].step, 4);
+  removeHifz(h.id);
+  assert.equal(state.hifz.length, 0);
+});
+
+test('العبارات الدورية: متوقفة افتراضياً، ونصوصها من المكتبة بمصدرها، وما كتبه المستخدم مميّز', async () => {
+  const { PHRASE_IDS, phraseList, phraseConfig, OWN_LABEL } = await import('../src/phrases.js');
+  const { ITEM_BY_ID } = await import('../src/data/adhkar.js');
+  assert.equal(DEFAULTS.settings.phrases.on, false);
+  assert.equal(DEFAULTS.settings.phrases.every, 60);
+  for (const id of PHRASE_IDS.concat(DEFAULTS.settings.phrases.picks)) { assert.ok(ITEM_BY_ID[id], id); assert.ok(ITEM_BY_ID[id].s, `${id} بلا مصدر`); assert.ok(ITEM_BY_ID[id].t.length <= 140, id); }
+  const p = { ...structuredClone(DEFAULTS.settings.phrases), picks: ['tasbihw-0', 'gone-1'], own: [{ id: 'ph-1', t: 'نص' }] };
+  assert.deepEqual(phraseList(p), [{ t: ITEM_BY_ID['tasbihw-0'].t, s: ITEM_BY_ID['tasbihw-0'].s }, { t: 'نص', s: OWN_LABEL }]);
+  assert.deepEqual(phraseConfig(p).quiet, { on: true, from: 22 * 60, to: 7 * 60 });
+  const s = sanitize({ ...structuredClone(DEFAULTS), settings: { ...structuredClone(DEFAULTS.settings), phrases: { on: true, every: 1, color: 'x', own: [{ id: '<i>', t: 'a' }], quiet: { from: '99:00' } } } });
+  assert.equal(s.settings.phrases.every, 60);
+  assert.equal(s.settings.phrases.color, 'emerald');
+  assert.equal(s.settings.phrases.own.length, 0);
+  assert.equal(s.settings.phrases.quiet.from, '22:00');
+});
+
+test('الإحصاءات: لكل فئة رقمها، والفتح وحده لا يُحسب', async () => {
+  const { summarize, otherWirds } = await import('../src/views/stats.js');
+  const { lastDays } = await import('../src/services.js');
+  reset();
+  assert.ok(summarize(lastDays(30)).every((r) => r.total === 0 && r.vals.length === 30));
+  const h = state.history[dayKey()];
+  Object.assign(h, { m: 1, q: 4, pr: [1, 0, 1, 0, 0], w: { morning: 1, sleep: 1, qhamd: 1 } });
+  const by = {};
+  summarize(lastDays(7)).forEach((r) => { by[r.k] = r.total; });
+  assert.deepEqual(by, { m: 1, e: 0, p: 0, w: 2, q: 4, pr: 2 });
+  assert.equal(otherWirds(h), 2);
+  reset();
+});
+
+test('التنبيه التالي: الأقرب بين اليومي والمؤرخ', async () => {
+  const { nextAlert } = await import('../src/services.js');
+  const now = new Date(2026, 11, 24, 12, 0);
+  assert.equal(nextAlert([], now), null);
+  const n = nextAlert([{ title: 'أ', daily: { hour: 6, minute: 30 } }, { title: 'ب', at: new Date(2026, 11, 25, 9, 0) }, { title: 'قديم', at: new Date(2026, 11, 1) }], now);
+  assert.equal(n.title, 'أ');
+  assert.equal(n.at, new Date(2026, 11, 25, 6, 30).getTime());
 });

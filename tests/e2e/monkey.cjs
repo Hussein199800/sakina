@@ -10,7 +10,7 @@ const VERSION = fs.readFileSync(path.join(__dirname, '../../src/version.js'), 'u
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const ROUTES = ['home', 'quran', 'mushaf/3', 'suras', 'suras/2', 'group', 'library/daily', 'library/awrad', 'library/feel', 'library/loved', 'feel/angry', 'read/morning', 'read/mywird', 'read/custom', 'read/favorites',
   'tasbih', 'more', 'about', 'whatsnew', 'journal', 'reminders', 'settings', 'customize', 'mywird', 'loved', 'card/new', 'qibla', 'qiyam', 'names', 'zakat/calc', 'zakat/people', 'zakat/log',
-  'mosques', 'hadith/nawawi', 'hadith/riyad', 'prophets', 'hajj/umrah', 'hajj/hajj', 'setup'];
+  'mosques', 'hadith/nawawi', 'hadith/riyad', 'prophets', 'hajj/umrah', 'hajj/hajj', 'read/qhamd', 'phrases', 'alerts', 'hifz', 'setup'];
 // أزرار تغادر التطبيق أو تمسح حالة الاختبار عمداً
 const SKIP = ['app-share', 'data-export', 'upd-check', 'setup-again', 'back'];
 

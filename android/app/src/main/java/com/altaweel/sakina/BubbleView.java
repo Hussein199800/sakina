@@ -51,6 +51,11 @@ public final class BubbleView {
         MAIN.post(() -> showOnMain(app, title, body, route));
     }
 
+    /** هل فقاعة ورد ظاهرة الآن؟ (يُسأل من الخيط الرئيسي) */
+    static boolean isShowing() {
+        return current != null;
+    }
+
     /** إخفاء الفقاعة الظاهرة إن وُجدت */
     public static void hide(Context ctx) {
         final Context app = ctx.getApplicationContext();
@@ -69,6 +74,7 @@ public final class BubbleView {
         final WindowManager wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
         if (wm == null) return;
         dismiss(wm);
+        PhraseCard.dismiss(app);
 
         final LinearLayout root = new LinearLayout(app);
         root.setOrientation(LinearLayout.HORIZONTAL);

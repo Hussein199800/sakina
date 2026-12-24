@@ -2,6 +2,7 @@
 import { dateKey } from './dates.js';
 import { sanitizeBook } from './zakatlog.js';
 import { dedupeMosques } from './mosques.js';
+import { SURAS } from './data/quran-meta.js';
 
 const KEY = 'sakina.v1';
 
@@ -29,6 +30,8 @@ export const DEFAULTS = {
     overlay: false,
     // اتباع وضع الهاتف: الواحة الهادئة نهاراً والسكينة الليلية في الوضع الداكن
     followSystem: false,
+    // العبارات الدورية فوق التطبيقات: متوقفة افتراضياً (picks معرّفات من المكتبة، own من كتابة المستخدم)
+    phrases: { on: false, every: 60, picks: ['salawat-1', 'tasbihw-0', 'tasbihw-1', 'istighfar-0', 'takbir-2'], own: [], quiet: { on: true, from: '22:00', to: '07:00' }, color: 'emerald', size: 'm', pos: 'top' },
     // خط الواجهة وخط النصوص وحجم خط التطبيق كله
     uiFont: 'plex',
     textFont: 'amiri',
@@ -44,10 +47,16 @@ export const DEFAULTS = {
   // الختمة: page = الصفحة التالية للقراءة، log = الصفحات المقروءة لكل يوم
   khatma: null,
   khatmaDone: 0,
+  // سجل الختمات المكتملة [{from, to}]، ويوم القراءة: الصفحات المحتسبة اليوم حتى لا تتكرر
+  khatmas: [],
+  // الحفظ والمراجعة: [{id, s, from, to, added, due, step, last, ok}] (منفصل عن الختمة)
+  hifz: [],
+  readDay: { date: '', pages: [] },
   // تذكيرات المستخدم المخصّصة
   reminders: [],
   app: { lastSeenVersion: '', welcomed: false, autoUpdate: true, lastUpdateCheck: 0, latest: null },
-  progress: { date: '', counts: {} },
+  // counts = العدّ الظاهر اليوم، max = أعلى ما بلغه كل ذكر اليوم (لا تُحسب إعادة القراءة مرتين)، at = وقت آخر عدّ
+  progress: { date: '', counts: {}, max: {}, at: 0 },
   favorites: [],
   custom: [],
   // «وردي الخاص»: أذكار يختارها المستخدم من المكتبة بعدد يحدده [{id, n}]
@@ -110,6 +119,18 @@ const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 /** يبقي أول عنصر لكل معرّف ويحذف المكرر */
 const uniqBy = (list, key) => { const seen = {}; return list.filter((x) => { const k = key(x); if (seen[k]) return false; seen[k] = 1; return true; }); };
 
+/**
+ * سجل يوم: m/e/p إتمام أذكار الصباح والمساء والصلاة، w كل الأوراد المكتملة {معرّف: 1}،
+ * r تكرارات الأذكار، t تسبيحات المسبحة، q صفحات القرآن، pr الصلوات الخمس
+ */
+export function dayRecord(r) {
+  const n = (v) => Math.max(0, Math.round(clampNum(v, 0, 1e7, 0)));
+  const w = {};
+  if (isObj(r.w)) for (const id of Object.keys(r.w)) if (safeId(id) && r.w[id]) w[id] = 1;
+  const pr = Array.isArray(r.pr) ? r.pr : [];
+  return { m: r.m ? 1 : 0, e: r.e ? 1 : 0, p: r.p ? 1 : 0, w, r: n(r.r), t: n(r.t), q: n(r.q), pr: [0, 1, 2, 3, 4].map((i) => (pr[i] ? 1 : 0)) };
+}
+
 /** تصحيح القيم التالفة أو القديمة حتى لا تتعطل الواجهة (بيانات مستوردة أو من إصدار سابق) */
 export function sanitize(st) {
   const d = DEFAULTS;
@@ -119,7 +140,10 @@ export function sanitize(st) {
   st.schema = 2; // إصدار بنية البيانات في النسخ الاحتياطية الجديدة؛ النسخ القديمة بلا هذا الحقل مقبولة
   const ap = st.app;
   ap.lastSeenVersion = str(ap.lastSeenVersion, 20);
-  for (const key of ['welcomed', 'autoUpdate', 'overlayPending']) ap[key] = !!ap[key];
+  for (const key of ['welcomed', 'autoUpdate']) ap[key] = !!ap[key];
+  ap.overlayPending = oneOf(ap.overlayPending, ['bubble', 'phrases'], ap.overlayPending === true ? 'bubble' : '');
+  ap.lastSchedule = isObj(ap.lastSchedule) && Number.isFinite(ap.lastSchedule.at) ? { at: ap.lastSchedule.at, ok: !!ap.lastSchedule.ok, count: clampNum(ap.lastSchedule.count, 0, 1000, 0) } : null;
+  ap.lastScheduleOk = Number.isFinite(ap.lastScheduleOk) ? ap.lastScheduleOk : 0;
   ap.lastUpdateCheck = Number.isFinite(ap.lastUpdateCheck) ? ap.lastUpdateCheck : 0;
   if (ap.latest !== null && !(isObj(ap.latest) && Number.isInteger(ap.latest.code) && typeof ap.latest.name === 'string' && Array.isArray(ap.latest.notes))) ap.latest = null;
   else if (ap.latest) ap.latest = { code: ap.latest.code, name: str(ap.latest.name, 20), url: str(ap.latest.url, 300), apk: str(ap.latest.apk, 300), notes: ap.latest.notes.filter((x) => typeof x === 'string').map((x) => x.slice(0, 300)).slice(0, 20) };
@@ -151,6 +175,18 @@ export function sanitize(st) {
   if (!s.snooze.length) s.snooze = d.settings.snooze.slice();
   if (!isObj(s.quiet)) s.quiet = { ...d.settings.quiet };
   s.quiet = { on: !!s.quiet.on, from: TIME.test(s.quiet.from) ? s.quiet.from : '23:00', to: TIME.test(s.quiet.to) ? s.quiet.to : '05:00' };
+  const dp = d.settings.phrases;
+  const ph = isObj(s.phrases) ? s.phrases : {};
+  s.phrases = {
+    on: !!ph.on,
+    every: oneOf(+ph.every, [15, 30, 60], 60),
+    picks: Array.isArray(ph.picks) ? ph.picks.filter((x, i, a) => safeId(x) && a.indexOf(x) === i).slice(0, 60) : dp.picks.slice(),
+    own: Array.isArray(ph.own) ? uniqBy(ph.own.filter((o) => isObj(o) && safeId(o.id) && typeof o.t === 'string' && o.t.trim()), (o) => o.id).slice(0, 30).map((o) => ({ id: o.id, t: o.t.trim().slice(0, 140) })) : [],
+    quiet: isObj(ph.quiet) ? { on: !!ph.quiet.on, from: TIME.test(ph.quiet.from) ? ph.quiet.from : dp.quiet.from, to: TIME.test(ph.quiet.to) ? ph.quiet.to : dp.quiet.to } : { ...dp.quiet },
+    color: oneOf(ph.color, ['emerald', 'night', 'lavender', 'sand', 'paper', 'sky'], 'emerald'),
+    size: oneOf(ph.size, ['s', 'm', 'l'], 'm'),
+    pos: oneOf(ph.pos, ['top', 'center', 'bottom'], 'top'),
+  };
   if (s.home !== null && !(isObj(s.home) && Array.isArray(s.home.order) && Array.isArray(s.home.hidden) && Array.isArray(s.home.shortcuts))) s.home = null;
   else if (s.home) for (const k of ['order', 'hidden', 'shortcuts']) s.home[k] = s.home[k].filter((x) => typeof x === 'string');
   delete s.adhanVoice; // أُلغيت ميزة صوت الأذان في الإصدار ١٫٣
@@ -189,10 +225,22 @@ export function sanitize(st) {
     title: str(r.title, 120), body: str(r.body, 300), repeat: oneOf(r.repeat, ['daily', 'weekly', 'once'], 'daily'), date: DATE.test(r.date) ? r.date : '',
     days: Array.isArray(r.days) ? r.days.filter((x, i, a) => Number.isInteger(x) && x >= 0 && x <= 6 && a.indexOf(x) === i) : [],
   }));
-  if (!isObj(st.progress) || !isObj(st.progress.counts)) st.progress = { date: '', counts: {} };
-  for (const id of Object.keys(st.progress.counts)) if (!safeId(id) || !Number.isFinite(st.progress.counts[id]) || st.progress.counts[id] < 0) delete st.progress.counts[id];
+  if (!isObj(st.progress) || !isObj(st.progress.counts)) st.progress = { date: '', counts: {}, max: {}, at: 0 };
+  const pg = st.progress;
+  if (!isObj(pg.max)) pg.max = {};
+  pg.date = DATE.test(pg.date) ? pg.date : '';
+  pg.at = Number.isFinite(pg.at) ? pg.at : 0;
+  for (const map of [pg.counts, pg.max]) for (const id of Object.keys(map)) if (!safeId(id) || !Number.isFinite(map[id]) || map[id] < 0) delete map[id];
   if (!isObj(st.history)) st.history = {};
-  for (const day of Object.keys(st.history)) if (!DATE.test(day) || !isObj(st.history[day])) delete st.history[day];
+  for (const day of Object.keys(st.history)) if (!DATE.test(day) || !isObj(st.history[day])) delete st.history[day]; else st.history[day] = dayRecord(st.history[day]);
+  st.khatmas = Array.isArray(st.khatmas) ? st.khatmas.filter((x) => isObj(x) && DATE.test(x.from) && DATE.test(x.to)).map((x) => ({ from: x.from, to: x.to })).slice(-200) : [];
+  st.hifz = Array.isArray(st.hifz) ? uniqBy(st.hifz.filter((h) => isObj(h) && [h.s, h.from, h.to].every(Number.isInteger) && SURAS[h.s - 1] && h.from >= 1 && h.to >= h.from && h.to <= SURAS[h.s - 1][1]).map((h) => ({
+    id: `h${h.s}_${h.from}_${h.to}`, s: h.s, from: h.from, to: h.to,
+    added: DATE.test(h.added) ? h.added : dateKey(), due: DATE.test(h.due) ? h.due : dateKey(), last: DATE.test(h.last) ? h.last : '',
+    step: Math.round(clampNum(h.step, 0, 4, 0)), ok: Math.round(clampNum(h.ok, 0, 1e5, 0)),
+  })), (h) => h.id).slice(0, 300) : [];
+  if (!isObj(st.readDay) || !DATE.test(st.readDay.date) || !Array.isArray(st.readDay.pages)) st.readDay = { date: '', pages: [] };
+  else st.readDay = { date: st.readDay.date, pages: st.readDay.pages.filter((p, i, a) => Number.isInteger(p) && p >= 1 && p <= 604 && a.indexOf(p) === i) };
   const tb = st.tasbih;
   tb.target = oneOf(+tb.target, [33, 100, 1000, 0], 33);
   for (const k of ['count', 'rounds', 'total']) tb[k] = Math.max(0, Math.floor(clampNum(tb[k], 0, 1e9, 0)));
@@ -203,6 +251,8 @@ export function sanitize(st) {
   const k = st.khatma;
   if (k !== undefined && k !== null && !(isObj(k) && Number.isInteger(k.page) && k.page >= 1 && k.page <= 604 && Number.isFinite(k.perDay) && k.perDay >= 1)) st.khatma = null;
   else if (k) { if (!isObj(k.log)) k.log = {}; for (const day of Object.keys(k.log)) if (!DATE.test(day) || !Number.isFinite(k.log[day])) delete k.log[day]; if (!TIME.test(k.time)) k.time = '20:00'; k.startPage = Math.round(clampNum(k.startPage, 1, k.page, 1)); }
+  // صفحات الختمة الجارية تُنقل إلى سجل الأيام المستقل حتى لا تضيع بانتهائها
+  if (st.khatma) for (const day of Object.keys(st.khatma.log)) { const r = st.history[day] || (st.history[day] = dayRecord({})); r.q = Math.max(r.q, Math.round(st.khatma.log[day])); }
   st.khatmaDone = Math.max(0, Math.floor(clampNum(st.khatmaDone, 0, 1e6, 0)));
   // نتائج المساجد المحفوظة: تُحذف إن كانت تالفة
   const m = st.mosques;
@@ -252,11 +302,25 @@ let saveFailed = false;
 /** نص الحفظ والنسخة الاحتياطية: صورة خلفية بطاقة الدعاء تبقى في الذاكرة فقط لأنها كبيرة */
 export const serialize = (space) => JSON.stringify(state, (k, v) => (k === 'bgImage' ? '' : v), space);
 
+// مفتاح اليوم: يوم المدينة المختارة (تحقنه services حتى لا يتكوّن استيراد دائري)، وإلا يوم الجهاز
+let dayProvider = dateKey;
+export const setDayProvider = (fn) => { dayProvider = fn; };
+export const dayKey = (now = new Date()) => dayProvider(now);
+
+// ورد بدأ قبل منتصف الليل ولا يزال مفتوحاً: يُكمل ويُحسب ليوم بدايته ما دام العدّ مستمراً
+const HOLD_MS = 3600000;
+let holding = false;
+export const holdDay = (on) => { holding = on; };
+const held = (k, now) => holding && !!state.progress.date && state.progress.date < k && now - state.progress.at < HOLD_MS;
+
 /** تقدّم اليوم يُصفَّر تلقائياً مع بداية يوم جديد */
-export function today() {
-  const k = dateKey();
-  if (state.progress.date !== k) state.progress = { date: k, counts: {} };
-  if (!state.history[k]) state.history[k] = { m: 0, e: 0, p: 0, r: 0, t: 0, pr: [0, 0, 0, 0, 0] };
+export function today(now = Date.now()) {
+  let k = dayKey(new Date(now));
+  if (state.progress.date !== k) {
+    if (held(k, now)) k = state.progress.date;
+    else state.progress = { date: k, counts: {}, max: {}, at: 0 };
+  }
+  if (!state.history[k]) state.history[k] = dayRecord({});
   return state.history[k];
 }
 

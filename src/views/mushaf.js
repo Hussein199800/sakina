@@ -1,10 +1,11 @@
 // قارئ المصحف: صفحة صفحة على تقسيم مصحف المدينة، مع السحب والعلامات وتقدّم الختمة
 import { state, save } from '../store.js';
 import { icon } from '../icons.js';
-import { num, parseNum } from '../text.js';
-import { SURAS, TOTAL_PAGES, JUZ } from '../data/quran-meta.js';
+import { num, esc, plural, parseNum } from '../text.js';
+import { SURAS, TOTAL_PAGES, TOTAL_AYAT, JUZ } from '../data/quran-meta.js';
 import { loadText, pageRange, refOf, suraOf, suraName, pageOf, juzOf, splitBasmala, ayahOnly } from '../quran.js';
-import { pageRead, todayRange, readToday } from '../khatma.js';
+import { loadTafsir, tafsirAt, TAFSIR } from '../tafsir.js';
+import { pageRead, logPage, todayRange, readToday } from '../khatma.js';
 import { openSheet, toast, tapFeedback } from '../ui.js';
 import { registerText, toolsRow } from './dhikr.js';
 import { rescheduleNotifications } from '../services.js';
@@ -51,7 +52,7 @@ function pageHtml() {
     if (ay === 1) {
       const [name, ayas, , type] = SURAS[s - 1];
       if (html) html += '</p>';
-      html += `<div class="sura-head"><span>سورة ${name}</span><small>${type === 'm' ? 'مكية' : 'مدنية'} · ${num(ayas)} آية</small></div>`;
+      html += `<div class="sura-head"><span>سورة ${name}</span><small>${type === 'm' ? 'مكية' : 'مدنية'} · ${plural(ayas, ['', '', 'آيات', 'آية'])}</small></div>`;
       if (basmala) html += `<p class="basmala">${basmala}</p>`;
       html += '<p class="mushaf-text">';
     } else if (!html) html = '<p class="mushaf-text">';
@@ -76,6 +77,11 @@ export function render(param) {
     </footer>`;
 }
 
+let restoreY = 0; // موضع التمرير المحفوظ حين يتأخر تحميل النص
+let shownAt = Date.now();
+/** أقل مدة بقاء (ثوانٍ) لاحتساب صفحة مقروءة خارج الختمة، فلا يُعدّ التقليب السريع قراءة */
+export const READ_SECONDS = 15;
+
 function show(root, dir) {
   const art = root.querySelector('[data-page]');
   art.innerHTML = pageHtml();
@@ -90,10 +96,13 @@ function show(root, dir) {
   state.quran.lastPage = page;
   save();
   history.replaceState(null, '', `#/mushaf/${page}`);
-  if (highlight >= 0) {
+  if (dir) shownAt = Date.now();
+  if (restoreY) window.scrollTo(0, restoreY);
+  else if (highlight >= 0) {
     const el = art.querySelector('.ayah.hl');
     if (el) setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80);
   } else window.scrollTo(0, 0);
+  restoreY = 0;
 }
 
 function finishedSheet() {
@@ -110,6 +119,7 @@ function finishedSheet() {
 }
 
 function next(root) {
+  if (text && Date.now() - shownAt >= READ_SECONDS * 1000) logPage(page);
   const res = pageRead(page);
   if (res === 'finished') { rescheduleNotifications(); finishedSheet(); return; }
   if (res === 'advanced') {
@@ -131,6 +141,47 @@ function prev(root) {
   show(root, 'prev');
 }
 
+/** لوح التفسير فوق لوح الآية؛ إغلاقه يعيد إلى الآية نفسها والموضع نفسه */
+function tafsirSheet(start) {
+  let i = start;
+  let seq = 0;
+  openSheet('<div data-tf></div>', {
+    cls: 'sheet-tall',
+    onMount: (body) => {
+      const box = body.querySelector('[data-tf]');
+      const nav = () => `<div class="tf-nav"><button class="btn btn-soft" data-go="-1" ${i <= 0 ? 'disabled' : ''}>الآية السابقة</button><button class="btn btn-soft" data-go="1" ${i >= TOTAL_AYAT - 1 ? 'disabled' : ''}>الآية التالية</button></div>`;
+      const draw = async () => {
+        const my = ++seq;
+        const { s, a } = refOf(i);
+        const head = `<span class="eyebrow">${icon('book')} ${TAFSIR.name} · سورة ${suraName(s)} · الآية ${num(a)}</span>
+          <p class="quran-text tf-ayah">${ayahOnly(text, i)} <span class="ayah-num">${num(a)}</span></p>`;
+        box.innerHTML = `${head}<div class="mushaf-loading"><span class="spinner"></span></div>`;
+        let html;
+        try {
+          const t = tafsirAt(await loadTafsir(s), a);
+          if (!t) throw new Error('missing');
+          registerText(`tafsir-${i}`, { text: t.text, source: `${TAFSIR.name}، ${TAFSIR.publisher} (${TAFSIR.source}) · سورة ${suraName(s)}: ${t.from === t.to ? a : `${t.from}–${t.to}`}`, title: TAFSIR.name });
+          html = `${t.from === t.to ? '' : `<p class="note">${icon('info')} هذا تفسير واحد للآيات ${num(t.from)}–${num(t.to)} معاً</p>`}
+            <p class="tf-text">${esc(t.text)}</p>
+            <p class="tf-src">المصدر: ${TAFSIR.name}، ${TAFSIR.publisher}، عبر <bdi>${TAFSIR.source}</bdi>، الإصدار <bdi>${TAFSIR.version}</bdi></p>
+            ${toolsRow(`data-key="tafsir-${i}"`)}`;
+        } catch (e) {
+          html = `<div class="empty">${icon('info')}<p>التفسير غير متاح الآن على هذا الجهاز. إن كنت تستخدم نسخة الويب فاتصل بالإنترنت ثم أعد المحاولة.</p><button class="btn btn-soft" data-retry>${icon('refresh')} إعادة المحاولة</button></div>`;
+        }
+        if (my !== seq) return;
+        box.innerHTML = `${head}${html}${nav()}`;
+      };
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-go], [data-retry]');
+        if (!b) return;
+        if (b.dataset.go) i = Math.max(0, Math.min(TOTAL_AYAT - 1, i + +b.dataset.go));
+        draw();
+      });
+      draw();
+    },
+  });
+}
+
 function ayahSheet(i) {
   const { s, a } = refOf(i);
   const ref = `سورة ${suraName(s)}: ${a}`;
@@ -139,9 +190,10 @@ function ayahSheet(i) {
   openSheet(`<span class="eyebrow">${icon('book')} سورة ${suraName(s)} · الآية ${num(a)}</span>
     <p class="quran-text big">${ayahOnly(text, i)} <span class="ayah-num">${num(a)}</span></p>
     <p class="muted small">الصفحة ${num(pageOf(i))} · الجزء ${num(juzOf(i))}</p>
+    <button class="btn btn-primary wide" data-tafsir>${icon('book')} التفسير</button>
     ${toolsRow(`data-key="ayah-${i}"`)}
     <button class="btn ${marked ? 'btn-danger-soft' : 'btn-soft'} wide" data-mark>${icon('bookmark')} ${marked ? 'إزالة العلامة' : 'حفظ علامة عند هذه الآية'}</button>`, {
-    onMount: (body, close) => body.querySelector('[data-mark]').addEventListener('click', () => {
+    onMount: (body, close) => { body.querySelector('[data-tafsir]').addEventListener('click', () => tafsirSheet(i)); body.querySelector('[data-mark]').addEventListener('click', () => {
       const b = state.quran.bookmarks;
       const at = b.indexOf(i);
       if (at === -1) b.unshift(i); else b.splice(at, 1);
@@ -150,12 +202,16 @@ function ayahSheet(i) {
       toast(at === -1 ? 'حُفظت العلامة' : 'أُزيلت العلامة', 'bookmark');
       const el = rootRef.querySelector(`[data-ayah="${i}"]`);
       if (el) el.classList.toggle('marked', at === -1);
-    }),
+    }); },
   });
 }
 
-export function mount(root) {
+let shownPage = 0;
+export function mount(root, param, { restore, y } = {}) {
   rootRef = root;
+  restoreY = !text && restore ? y : 0;
+  if (shownPage !== page || !restore) shownAt = Date.now();
+  shownPage = page;
   const art = root.querySelector('[data-page]');
   if (!text) {
     loadText().then((t) => { text = t; if (rootRef === root) show(root); })
@@ -163,7 +219,7 @@ export function mount(root) {
   } else {
     state.quran.lastPage = page;
     save();
-    if (highlight >= 0) { const el = art.querySelector('.ayah.hl'); if (el) setTimeout(() => el.scrollIntoView({ block: 'center' }), 60); }
+    if (highlight >= 0 && !restore) { const el = art.querySelector('.ayah.hl'); if (el) setTimeout(() => el.scrollIntoView({ block: 'center' }), 60); }
   }
   art.addEventListener('click', (e) => {
     const el = e.target.closest('[data-ayah]');

@@ -5,4 +5,7 @@
     <string name="package_name">com.altaweel.sakina</string>
     <string name="custom_url_scheme">com.altaweel.sakina</string>
     <string name="widget_description">الصلاة القادمة ووقتها، وفتح وردك بلمسة</string>
+    <string name="widget_wide_name">سكينة: مواقيت الصلاة</string>
+    <string name="widget_wide_description">الصلوات الخمس ووقت القادمة والمتبقي لها</string>
+    <string name="widget_dash">—</string>
 </resources>

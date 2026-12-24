@@ -48,6 +48,13 @@ function tanzil(file) {
 writeFileSync(`${out}/quran.json`, JSON.stringify(tanzil('quran-uthmani.txt')));
 writeFileSync(`${out}/quran-search.json`, JSON.stringify(tanzil('quran-simple-clean.txt')));
 
+// التفسير الميسر كما هو دون تعديل: ملف لكل سورة يُحمَّل عند فتح التفسير فقط
+const { SURAS } = await import('../src/data/quran-meta.js');
+const tafsir = JSON.parse(readFileSync('data/tafsir/moyassar.json', 'utf8')).suras;
+if (tafsir.length !== 114 || tafsir.some((s, i) => s.length !== SURAS[i][1] || s.some((t) => !t))) throw new Error('التفسير الميسر: عدد الآيات لا يطابق المصحف');
+mkdirSync(`${out}/tafsir`);
+tafsir.forEach((s, i) => writeFileSync(`${out}/tafsir/${i + 1}.json`, JSON.stringify(s)));
+
 // الأحاديث: الأربعون النووية ورياض الصالحين، تُحمَّل عند فتح صفحتها فقط
 const { cleanHadith } = await import('../src/hadith-clean.js');
 const naw = JSON.parse(readFileSync('data/hadith/nawawi40.json', 'utf8')).hadiths;

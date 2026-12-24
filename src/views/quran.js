@@ -1,10 +1,11 @@
 // تبويب القرآن الكريم: متابعة القراءة، الختمة، الفهرس (السور والأجزاء والعلامات)، البحث
 import { state, save } from '../store.js';
 import { icon } from '../icons.js';
-import { num, esc, parseNum, pagesLabel, daysLabel } from '../text.js';
+import { num, esc, plural, parseNum, pagesLabel, daysLabel } from '../text.js';
 import { SURAS, JUZ, PAGES } from '../data/quran-meta.js';
 import { suraOf, pageOf, juzOf, refOf, suraName, searchQuran, loadText, ayahOnly } from '../quran.js';
 import { PLANS, startKhatma, stopKhatma, todayRange, readToday, daysLeft, progress } from '../khatma.js';
+import { dueList } from '../hifz.js';
 import { pageHead, ring, refresh } from './common.js';
 import { openSheet, toast, confirmSheet } from '../ui.js';
 import { rescheduleNotifications } from '../services.js';
@@ -57,12 +58,18 @@ function khatmaCard() {
   </section>`;
 }
 
+function hifzLine() {
+  if (!state.hifz.length) return 'راجع ما تحفظه في مواعيد متباعدة';
+  const n = dueList().length;
+  return n ? `${plural(n, ['مقطع واحد', 'مقطعان', 'مقاطع', 'مقطعاً'])} للمراجعة اليوم` : 'لا مراجعة مستحقة اليوم';
+}
+
 function suraList() {
   return `<div class="sura-list">${SURAS.map(([name, ayas, start, type], i) => `
     <div class="sura-row mark-row">
       <button class="mark-go" data-act="go" data-to="#/mushaf/${pageOf(start)}">
         <span class="sura-num">${num(i + 1)}</span>
-        <span class="sura-txt"><b>${name}</b><small>${type === 'm' ? 'مكية' : 'مدنية'} · ${num(ayas)} آية</small></span>
+        <span class="sura-txt"><b>${name}</b><small>${type === 'm' ? 'مكية' : 'مدنية'} · ${plural(ayas, ['', '', 'آيات', 'آية'])}</small></span>
         <span class="sura-page">${num(pageOf(start))}</span>
       </button>
       <button class="icon-btn sm sura-info-btn" data-act="go" data-to="#/suras/${i + 1}" aria-label="نبذة عن سورة ${name}">${icon('info')}</button>
@@ -102,6 +109,11 @@ export function render() {
       ${query.trim() ? '<div class="empty">جارٍ البحث…</div>' : `
       ${continueCard()}
       ${khatmaCard()}
+      <button class="card si-gate" data-act="go" data-to="#/hifz">
+        <span class="kc-ic">${icon('refresh')}</span>
+        <span><b>الحفظ والمراجعة</b><small>${hifzLine()}</small></span>
+        ${icon('chevron')}
+      </button>
       <button class="card si-gate" data-act="go" data-to="#/suras">
         <span class="kc-ic">${icon('list')}</span>
         <span><b>مداخل السور</b><small>لماذا سُمّيت كل سورة، ومتى نزلت، وسبب نزولها، ومقاصدها، وعدد آياتها</small></span>
@@ -112,7 +124,7 @@ export function render() {
       </div>
       ${tab === 'suras' ? suraList() : tab === 'juz' ? juzList() : marksList()}`}
     </div>
-    <p class="muted small center tanzil-note">نص المصحف من مشروع <b>Tanzil</b> المُدقَّق (tanzil.net)، مدمج في التطبيق دون أي تعديل.</p>`;
+    <p class="muted small center tanzil-note">نص المصحف من مشروع <b>Tanzil</b> المُدقَّق (tanzil.net)، مدمج في التطبيق دون أي تعديل. اضغط على أي آية لقراءة تفسيرها من «التفسير الميسر».</p>`;
 }
 
 async function runSearch(el) {

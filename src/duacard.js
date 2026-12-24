@@ -4,6 +4,7 @@ import { num } from './text.js';
 import { REMEMBER } from './data/loved-duas.js';
 import { state } from './store.js';
 import { TEXT_FONTS, fontFamilyName } from './fonts.js';
+import { RELEASES_URL, SHORT_LINK } from './version.js';
 
 const textFamily = () => `'${fontFamilyName(TEXT_FONTS[state.settings.textFont] || TEXT_FONTS.amiri)}'`;
 
@@ -40,6 +41,7 @@ export const DEFAULT_SPEC = {
   headline: false,
   signature: '',
   brand: true,
+  link: true, // رابط التطبيق بخط صغير أسفل البطاقة وفي النص المرافق
   bgImage: '',
 };
 
@@ -57,6 +59,9 @@ export function sourceLine(spec) {
   return '';
 }
 
+/** سطر التطبيق في النص المرافق للصورة */
+export const appLine = () => `سكينة: ${RELEASES_URL}`;
+
 /** نص المشاركة: هو نفسه ما في البطاقة، دون أي بيانات إضافية */
 export function cardPlainText(spec) {
   const parts = [];
@@ -67,6 +72,7 @@ export function cardPlainText(spec) {
   if (src) parts.push(src);
   if (spec.type === 'person' && spec.headline) parts.push(REMEMBER[spec.form] || REMEMBER.m);
   if (spec.signature.trim()) parts.push(`— ${spec.signature.trim()}`);
+  if (spec.link) parts.push(appLine());
   return parts.join('\n\n');
 }
 
@@ -82,6 +88,9 @@ function wrap(c, text, maxW) {
   }
   return lines;
 }
+
+// بلا نص عربي يحمّل المتصفح الجزء اللاتيني من الخط فقط، فتُرسم أول بطاقة بخط بديل
+export const FONT_SAMPLE = 'بِسْمِ اللَّهِ ٠١٢ abc';
 
 const loadImage = (src) => new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = src; });
 
@@ -102,7 +111,7 @@ export async function renderDuaCard(spec, { measureOnly = false } = {}) {
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const c = cv.getContext('2d');
-  try { await Promise.all([document.fonts.load(`700 48px ${textFamily()}`), document.fonts.load('600 30px "IBM Plex Sans Arabic"')]); } catch (e) { /* خط النظام */ }
+  try { await Promise.all([...['700', '600', '500', '400'].map((w) => document.fonts.load(`${w} 30px "IBM Plex Sans Arabic"`, FONT_SAMPLE)), document.fonts.load(`700 48px ${textFamily()}`, FONT_SAMPLE)]); } catch (e) { /* خط النظام */ }
 
   if (s.bgImage) {
     try {
@@ -173,7 +182,8 @@ export async function renderDuaCard(spec, { measureOnly = false } = {}) {
   if (s.type === 'person' && s.headline) foot.push({ t: REMEMBER[s.form] || REMEMBER.m, f: `600 ${Math.round(32 * k)}px "IBM Plex Sans Arabic", sans-serif`, color: accent, a: 1 });
   if (s.signature.trim()) foot.push({ t: `— ${s.signature.trim()}`, f: `500 ${Math.round(30 * k)}px "IBM Plex Sans Arabic", sans-serif`, color: ink, a: 0.9 });
   if (s.brand) foot.push({ t: 'سكينة', f: `600 ${Math.round(26 * k)}px "IBM Plex Sans Arabic", sans-serif`, color: accent, a: 0.85 });
-  const footH = foot.length * 48 * k + (foot.length ? 20 * k : 0);
+  for (const f of foot) { c.font = f.f; f.lines = wrap(c, f.t, maxW).slice(0, 2); }
+  const footH = foot.reduce((n, f) => n + f.lines.length, 0) * 48 * k + (foot.length ? 20 * k : 0);
   const bodyTop = y;
   const bodyBottom = H - safe - footH;
 
@@ -204,9 +214,18 @@ export async function renderDuaCard(spec, { measureOnly = false } = {}) {
     c.font = f.f;
     c.fillStyle = f.color;
     c.globalAlpha = f.a;
-    for (const l of wrap(c, f.t, maxW).slice(0, 2)) { c.fillText(l, W / 2, fy); }
+    for (const l of f.lines) { c.fillText(l, W / 2, fy); fy += 48 * k; }
     c.globalAlpha = 1;
-    fy += 48 * k;
+  }
+  // رابط التطبيق داخل الهامش السفلي، فلا يأخذ من مساحة الدعاء ولا يصغّره
+  if (s.link) {
+    c.font = `400 ${Math.round(21 * k)}px "IBM Plex Sans Arabic", sans-serif`;
+    c.fillStyle = ink;
+    c.globalAlpha = 0.65;
+    c.direction = 'ltr';
+    c.fillText(SHORT_LINK, W / 2, H - safe + 30 * k);
+    c.direction = 'rtl';
+    c.globalAlpha = 1;
   }
   return { url: measureOnly ? '' : cv.toDataURL('image/png'), overflow, w: W, h: H };
 }

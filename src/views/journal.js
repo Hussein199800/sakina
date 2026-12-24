@@ -1,17 +1,22 @@
 // التبويب الرابع: رحلتي والأيام المهمة
-import { state, save, today } from '../store.js';
+import { state, save, today, dayKey, dayRecord } from '../store.js';
 import { icon } from '../icons.js';
 import { num, plural } from '../text.js';
-import { HIJRI_MONTHS, GREG_MONTHS, WEEKDAYS, WEEKDAY_LETTERS, addDays, dateKey } from '../dates.js';
+import { HIJRI_MONTHS, GREG_MONTHS, WEEKDAYS, addDays } from '../dates.js';
 import { OCCASIONS, WHITE_DAYS, FRIDAY, MON_THU } from '../data/occasions.js';
 import { NAMES } from '../data/names.js';
-import { localToday, hijriOf, streak, lastWeek, palms } from '../services.js';
+import { localToday, hijriOf, streak, lastWeek, lastDays, dayRec, palms } from '../services.js';
 import { fullHead, refresh } from './common.js';
+import { statsCard, khatmasCard } from './stats.js';
 
 export const full = true;
 export const tab = 'more';
 import { tapFeedback } from '../ui.js';
 
+let range = 7;
+let picked = '';
+let prDay = 0; // ٠ اليوم، ١ أمس (لتصحيح ما نُسي تسجيله)
+const prKey = () => { const d = lastDays(2); return d[prDay ? 0 : 1].key; };
 const PRAYER_NAMES = ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'];
 
 // جدول الأيام الهجرية لسنة قادمة، يُبنى مرة واحدة في اليوم
@@ -19,7 +24,7 @@ let table = null;
 let tableKey = '';
 function hijriTable() {
   const g0 = localToday();
-  const k = `${dateKey()}|${state.settings.hijriAdjust}`;
+  const k = `${dayKey()}|${state.settings.hijriAdjust}`;
   if (tableKey !== k) {
     table = [];
     for (let i = 0; i < 390; i++) { const g = addDays(g0, i); table.push({ g, h: hijriOf(g), days: i }); }
@@ -67,17 +72,13 @@ function oasis(n) {
 }
 
 export function render() {
-  const h = today();
+  today();
   const week = lastWeek();
+  const pday = dayRec(prKey());
   const s = streak();
   const weekRead = week.reduce((a, d) => a + (d.rec.r || 0), 0);
   const weekTasbih = week.reduce((a, d) => a + (d.rec.t || 0), 0);
   const p = palms();
-  const rows = [
-    { k: 'm', label: 'الصباح', ic: 'sunrise' },
-    { k: 'e', label: 'المساء', ic: 'sunset' },
-    { k: 'p', label: 'بعد الصلاة', ic: 'mosque' },
-  ];
   const events = upcoming().slice(0, 12);
   const g = localToday();
   const hj = hijriOf(g);
@@ -85,36 +86,32 @@ export function render() {
     <section class="card streak-hero">
       <div class="sh-main">
         <span class="sh-flame">${icon('flame')}</span>
-        <div><b>${num(s)}</b><small>${s === 1 ? 'يوم التزام' : 'أيام التزام متتالية'}</small></div>
+        <div><b>${num(s)}</b><small>${s === 1 ? 'يوم التزام' : s >= 3 && s <= 10 ? 'أيام التزام متتالية' : 'يوم التزام متتالٍ'}</small></div>
       </div>
       <div class="sh-stats">
-        <div><b>${num(weekRead)}</b><small>ذكراً هذا الأسبوع</small></div>
-        <div><b>${num(weekTasbih)}</b><small>تسبيحة هذا الأسبوع</small></div>
+        <div><b>${num(weekRead)}</b><small>تكرار ذكر في ${num(7)} أيام</small></div>
+        <div><b>${num(weekTasbih)}</b><small>تسبيحة في ${num(7)} أيام</small></div>
         <div><b>${num(p)}</b><small>نخلة في واحتك</small></div>
       </div>
     </section>
 
-    <section class="card week-card">
-      <div class="block-head"><h2>أسبوعي</h2><span class="muted">آخر ${num(7)} أيام</span></div>
-      <div class="wk-grid">
-        <span></span>${week.map((d) => `<span class="wk-day ${d.isToday ? 'today' : ''}"><small>${WEEKDAY_LETTERS[d.date.getDay()]}</small>${num(d.date.getDate())}</span>`).join('')}
-        ${rows.map((r) => `<span class="wk-label">${icon(r.ic)}${r.label}</span>${week.map((d) => `<span class="wk-cell ${d.rec[r.k] ? 'on' : ''}">${icon(d.rec[r.k] ? 'star' : 'check')}</span>`).join('')}`).join('')}
-        <span class="wk-label">${icon('mosque')}الصلوات</span>${week.map((d) => { const c = (d.rec.pr || []).filter(Boolean).length; return `<span class="wk-cell num ${c === 5 ? 'on' : c ? 'part' : ''}">${num(c)}</span>`; }).join('')}
-      </div>
-    </section>
+    ${statsCard(range, picked)}
 
     <section class="card">
-      <div class="block-head"><h2>صلواتي اليوم</h2><span class="muted">${num(h.pr.filter(Boolean).length)} من ${num(5)}</span></div>
+      <div class="block-head"><h2>صلواتي</h2><span class="muted">${num(pday.pr.filter(Boolean).length)} من ${num(5)}</span></div>
+      <div class="seg"><button class="seg-btn ${prDay ? '' : 'on'}" data-act="pr-day" data-d="0" aria-pressed="${!prDay}">اليوم</button><button class="seg-btn ${prDay ? 'on' : ''}" data-act="pr-day" data-d="1" aria-pressed="${!!prDay}">أمس</button></div>
       <div class="pr-checks">${PRAYER_NAMES.map((n, i) => `
-        <button class="pr-check ${h.pr[i] ? 'on' : ''}" data-act="pr-toggle" data-i="${i}" aria-pressed="${!!h.pr[i]}">${icon('check')}<span>${n}</span></button>`).join('')}
+        <button class="pr-check ${pday.pr[i] ? 'on' : ''}" data-act="pr-toggle" data-i="${i}" aria-pressed="${!!pday.pr[i]}">${icon('check')}<span>${n}</span></button>`).join('')}
       </div>
     </section>
 
     <section class="card oasis-card">
       <div class="block-head"><h2>واحتك الروحية</h2>${icon('palm')}</div>
       ${oasis(p)}
-      <p class="muted center">${p ? `غرست ${num(p)} ${p === 1 ? 'نخلة' : 'نخلات'} بإتمام أذكار الصباح والمساء معاً. «من قال سبحان الله العظيم وبحمده غُرست له نخلة في الجنة» رواه الترمذي.` : 'أتمم أذكار الصباح والمساء في يوم واحد لتغرس أول نخلة في واحتك.'}</p>
+      <p class="muted center">${p ? `غرست ${plural(p, ['نخلة واحدة', 'نخلتين', 'نخلات', 'نخلة'])} بإتمام أذكار الصباح والمساء معاً. «من قال سبحان الله العظيم وبحمده غُرست له نخلة في الجنة» رواه الترمذي.` : 'أتمم أذكار الصباح والمساء في يوم واحد لتغرس أول نخلة في واحتك.'}</p>
     </section>
+
+    ${khatmasCard()}
 
     <section class="block">
       <div class="block-head"><h2>الأيام المهمة القادمة</h2>${icon('calendar')}</div>
@@ -140,9 +137,25 @@ export function render() {
     </button>`;
 }
 
+/** اضغط على أي عمود لعرض يومه */
+export function mount(root) {
+  root.querySelectorAll('[data-st-cols]').forEach((el) => el.addEventListener('click', (e) => {
+    const r = el.getBoundingClientRect();
+    const i = Math.max(0, Math.min(range - 1, Math.floor((r.right - e.clientX) / r.width * range)));
+    picked = lastDays(range)[i].key;
+    refresh();
+  }));
+}
+/** يُستدعى أيضاً عند إعادة الرسم في المكان؛ لا يُنسى الاختيار إلا عند مغادرة الصفحة */
+export function unmount() { if (window.location.hash.indexOf('#/journal') !== 0) { picked = ''; prDay = 0; } }
+
 export const actions = {
+  'st-range': (el) => { range = +el.dataset.n; refresh(); },
+  'st-day': (el) => { if (el.dataset.k) { picked = el.dataset.k; refresh(); } },
+  'pr-day': (el) => { prDay = +el.dataset.d; refresh(); },
   'pr-toggle': (el) => {
-    const h = today();
+    const k = prKey();
+    const h = state.history[k] || (state.history[k] = dayRecord({}));
     const i = +el.dataset.i;
     h.pr[i] = h.pr[i] ? 0 : 1;
     save();

@@ -1,5 +1,7 @@
 // أدوات الواجهة المشتركة: الثيمات، الإشعارات المنبثقة، الألواح السفلية، الصوت، بطاقة المشاركة
 import { UI_FONTS, TEXT_FONTS, fontFamilyName } from './fonts.js';
+import { SHORT_LINK } from './version.js';
+import { FONT_SAMPLE } from './duacard.js';
 import { state } from './store.js';
 import { icon } from './icons.js';
 import { vibrate, setStatusBar } from './native.js';
@@ -227,7 +229,9 @@ export const CARD_BACKGROUNDS = {
 export const CARD_SIZES = { square: [1080, 1080], post: [1080, 1350], story: [1080, 1920] };
 /** خط النصوص المختار، بصيغة صالحة للرسم على Canvas */
 export const textFamily = () => `'${fontFamilyName(TEXT_FONTS[state.settings.textFont] || TEXT_FONTS.amiri)}'`;
-export const DEFAULT_CARD = { bg: 'theme', size: 'post', scale: 1, source: true, brand: true, ornament: true };
+/** أصغر خط مقروء على بطاقة عرضها ١٠٨٠ */
+const MIN_CARD_FONT = 30;
+export const DEFAULT_CARD = { bg: 'theme', size: 'post', scale: 1, source: true, brand: true, link: true, ornament: true };
 
 const darken = (hex, f) => {
   const n = parseInt(hex.slice(1), 16);
@@ -248,12 +252,24 @@ function cardColors(bg) {
  */
 export async function renderShareCard({ text, source, title }, o = DEFAULT_CARD) {
   const opt = { ...DEFAULT_CARD, ...o };
-  const [W, H] = CARD_SIZES[opt.size] || CARD_SIZES.post;
+  const [W, H0] = CARD_SIZES[opt.size] || CARD_SIZES.post;
+  let H = H0;
   const [c1, c2, ink, accent] = cardColors(opt.bg);
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H; cv.dir = 'rtl';
   const c = cv.getContext('2d');
-  try { await Promise.all([document.fonts.load(`700 48px ${textFamily()}`), document.fonts.load('500 30px "IBM Plex Sans Arabic"')]); } catch (e) { /* خط النظام */ }
+  try { await Promise.all([...['600', '500', '400'].map((w) => document.fonts.load(`${w} 30px "IBM Plex Sans Arabic"`, FONT_SAMPLE)), document.fonts.load(`700 48px ${textFamily()}`, FONT_SAMPLE)]); } catch (e) { /* خط النظام */ }
+  const pad = 80;
+  const top = 170;
+  const bottom = opt.brand || opt.source || opt.link ? 210 : 120;
+  const body = dhikrText(text);
+  // أكبر خط يتسع؛ والنص الطويل (حديث طويل مثلاً) يُطيل البطاقة بدل أن يُقص أو يخرج منها
+  let size = Math.round(58 * opt.scale);
+  let lines;
+  const measure = () => { c.font = `700 ${size}px ${textFamily()}, Amiri, serif`; lines = wrapLines(c, body, W - pad * 2 - 100); return lines.length * size * 1.75; };
+  while (measure() >= H - top - bottom - 60 && size > MIN_CARD_FONT) size = Math.max(MIN_CARD_FONT, size - 2);
+  const need = Math.ceil(measure() + 61 + top + bottom);
+  if (need > H) { H = need; cv.height = H; }
   const g = c.createLinearGradient(0, 0, W, H);
   g.addColorStop(0, c1);
   g.addColorStop(1, c2);
@@ -266,9 +282,6 @@ export async function renderShareCard({ text, source, title }, o = DEFAULT_CARD)
     for (let r = 120; r < Math.max(W, H); r += 70) { c.beginPath(); c.arc(W, 0, r, 0, Math.PI * 2); c.stroke(); }
     c.globalAlpha = 1;
   }
-  const pad = 80;
-  const top = 170;
-  const bottom = opt.brand || opt.source ? 210 : 120;
   const boxH = H - top - bottom;
   c.fillStyle = ink === '#FFFFFF' || ink === '#F3EEDF' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)';
   c.beginPath();
@@ -279,14 +292,7 @@ export async function renderShareCard({ text, source, title }, o = DEFAULT_CARD)
   c.fillStyle = accent;
   c.font = '500 34px "IBM Plex Sans Arabic", sans-serif';
   c.fillText(title || 'ذكر', W / 2, 125);
-  const body = dhikrText(text);
-  let size = Math.round(58 * opt.scale);
-  let lines;
-  for (; size >= 26; size -= 2) {
-    c.font = `700 ${size}px ${textFamily()}, Amiri, serif`;
-    lines = wrapLines(c, body, W - pad * 2 - 100);
-    if (lines.length * size * 1.75 < boxH - 60) break;
-  }
+  measure();
   const lh = size * 1.75;
   let y = top + boxH / 2 - ((lines.length - 1) * lh) / 2 + size / 3;
   c.fillStyle = ink;
@@ -294,13 +300,21 @@ export async function renderShareCard({ text, source, title }, o = DEFAULT_CARD)
   if (opt.source && source) {
     c.font = '400 30px "IBM Plex Sans Arabic", sans-serif';
     c.globalAlpha = 0.78;
-    c.fillText(num(source), W / 2, H - (opt.brand ? 140 : 80));
+    c.fillText(num(source), W / 2, H - (opt.brand ? 148 : 92));
     c.globalAlpha = 1;
   }
   if (opt.brand) {
     c.font = '600 32px "IBM Plex Sans Arabic", sans-serif';
     c.fillStyle = accent;
-    c.fillText('سكينة · رفيقك الروحي', W / 2, H - 70);
+    c.fillText('سكينة · رفيقك الروحي', W / 2, H - 88);
+  }
+  if (opt.link) {
+    c.font = '400 22px "IBM Plex Sans Arabic", sans-serif';
+    c.fillStyle = ink;
+    c.globalAlpha = 0.65;
+    c.direction = 'ltr';
+    c.fillText(SHORT_LINK, W / 2, H - 44);
+    c.globalAlpha = 1;
   }
   return cv.toDataURL('image/png');
 }

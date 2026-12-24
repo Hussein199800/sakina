@@ -2,7 +2,7 @@
 import { num, esc, fmtPct } from '../text.js';
 import { icon } from '../icons.js';
 import { hmInTz } from '../dates.js';
-import { location as place } from '../services.js';
+import { location as place, localToday } from '../services.js';
 
 export const refresh = () => document.dispatchEvent(new Event('app:refresh'));
 export const go = (hash) => { window.location.hash = hash; };
@@ -41,9 +41,9 @@ export const pct = (frac) => fmtPct(frac);
 
 /** اختيار عنصر يومي ثابت طوال اليوم */
 export function daily(list, salt = 0) {
-  const d = new Date();
-  const start = new Date(d.getFullYear(), 0, 0);
-  const doy = Math.floor((d - start) / 86400000);
+  // رقم اليوم من التاريخ التقويمي (UTC) فلا يتغيّر الاختيار وسط اليوم مع التوقيت الصيفي
+  const g = localToday();
+  const doy = Math.round((Date.UTC(g.y, g.m - 1, g.d) - Date.UTC(g.y, 0, 0)) / 86400000);
   return list[(doy + salt) % list.length];
 }
 

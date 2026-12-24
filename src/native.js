@@ -10,7 +10,7 @@ import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 
 export const isNative = Capacitor.isNativePlatform();
-const isAndroid = isNative && Capacitor.getPlatform() === 'android';
+export const isAndroid = isNative && Capacitor.getPlatform() === 'android';
 
 // ---------- الفقاعة العائمة فوق التطبيقات (أندرويد) ----------
 const Overlay = registerPlugin('SakinaOverlay');
@@ -22,10 +22,26 @@ export async function overlayGranted() {
 }
 export async function openOverlaySettings() { if (overlaySupported) await Overlay.openSettings().catch(() => {}); }
 /** @param {Array<{id:number, at:Date, title:string, body:string, route:string}>} items */
+/** يعيد هل نجحت الجدولة */
 export async function scheduleOverlays(items, config = {}) {
-  if (!overlaySupported) return;
-  try { await Overlay.schedule({ items: items.map((i) => ({ ...i, at: i.at.getTime() })), snooze: config.snooze, quiet: config.quiet, digits: config.digits, enabled: config.enabled !== false }); } catch (e) { /* غير متاح */ }
+  if (!overlaySupported) return true;
+  try { await Overlay.schedule({ items: items.map((i) => ({ ...i, at: i.at.getTime() })), snooze: config.snooze, quiet: config.quiet, digits: config.digits, enabled: config.enabled !== false }); return true; } catch (e) { return false; }
 }
+/** إعداد العبارات الدورية؛ يجدول أندرويد التالية بنفسه */
+export async function schedulePhrases(config) {
+  if (!overlaySupported) return true;
+  try { await Overlay.phrases(config); return true; } catch (e) { return false; }
+}
+export async function showPhraseNow(config) {
+  if (!overlaySupported) return false;
+  try { await Overlay.phraseNow(config); return true; } catch (e) { return false; }
+}
+/** حالة الأذونات والجدولة في النظام، أو null إن تعذّرت قراءتها */
+export async function diagnostics() {
+  if (!isAndroid) return null;
+  try { return await Overlay.diagnostics(); } catch (e) { return null; }
+}
+export const openSystemScreen = (screen) => Overlay.openScreen({ screen }).catch(() => {});
 export async function showOverlayNow(title, body, route) {
   if (!overlaySupported) return false;
   try { await Overlay.showNow({ title, body, route }); return true; } catch (e) { return false; }
@@ -152,19 +168,19 @@ export async function saveImageToGallery(dataUrl, name = 'sakina.png') {
   } catch (e) { return false; }
 }
 
-/** مشاركة صورة PNG (dataURL) */
-export async function shareImage(dataUrl, name = 'sakina.png') {
+/** مشاركة صورة PNG (dataURL) مع نص مرافق اختياري (رابط التطبيق) */
+export async function shareImage(dataUrl, name = 'sakina.png', text = '') {
   if (isNative) {
     try {
       const { uri } = await Filesystem.writeFile({ path: `share/${name}`, data: dataUrl.split(',')[1], directory: Directory.Cache, recursive: true });
-      await Share.share({ title: 'سكينة', files: [uri], dialogTitle: 'مشاركة البطاقة' });
+      await Share.share({ title: 'سكينة', ...(text ? { text } : {}), files: [uri], dialogTitle: 'مشاركة البطاقة' });
       return 'shared';
     } catch (e) { return isShareCancel(e) ? 'cancelled' : 'failed'; }
   }
   try {
     const blob = await (await fetch(dataUrl)).blob();
     const file = new File([blob], name, { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'سكينة' }); return 'shared'; }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'سكينة', ...(text ? { text } : {}) }); return 'shared'; }
   } catch (e) { if (isShareCancel(e)) return 'cancelled'; /* وإلا ننزّل الصورة */ }
   const a = document.createElement('a');
   a.href = dataUrl;
@@ -246,6 +262,32 @@ export async function ensureNotifyPermission() {
   } catch (e) { return false; }
 }
 
+/** هل الإشعارات مسموحة الآن؟ دون إظهار طلب الإذن */
+export async function notifyAllowed() {
+  if (!isNative) return true;
+  try { return (await LocalNotifications.checkPermissions()).display === 'granted'; } catch (e) { return true; }
+}
+export async function pendingCount() {
+  if (!isNative) return 0;
+  try { return (await LocalNotifications.getPending()).notifications.filter((n) => n.id !== TEST_ID).length; } catch (e) { return 0; }
+}
+const TEST_ID = 9999;
+/** إشعار تجريبي بعد ٥ ثوانٍ؛ يعيد هل رُصد في لوحة الإشعارات */
+export async function sendTestNotification() {
+  if (!isNative) return false;
+  try {
+    await ensureChannel();
+    await LocalNotifications.schedule({ notifications: [{ id: TEST_ID, title: 'سكينة: تنبيه تجريبي', body: 'وصلك هذا لأنك طلبت تجربة التنبيهات', channelId: 'sakina', smallIcon: 'ic_stat_sakina', extra: { route: '#/alerts' }, schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true } }] });
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const { notifications } = await LocalNotifications.getDeliveredNotifications();
+      if (notifications.some((n) => n.id === TEST_ID)) return true;
+    }
+  } catch (e) { /* يُبلَّغ بأنه لم يُرصد */ }
+  return false;
+}
+const ensureChannel = () => LocalNotifications.createChannel({ id: 'sakina', name: 'تذكيرات سكينة', importance: 4, visibility: 1, vibration: true }).catch(() => {});
+
 /** عند الضغط على الإشعار: الانتقال إلى الصفحة المناسبة */
 export function onNotificationTap(cb) {
   if (!isNative) return;
@@ -289,7 +331,7 @@ async function scheduleAllRaw(list) {
   const pending = await LocalNotifications.getPending();
   if (pending.notifications.length) await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
   if (!list.length) return;
-  await LocalNotifications.createChannel({ id: 'sakina', name: 'تذكيرات سكينة', importance: 4, visibility: 1, vibration: true }).catch(() => {});
+  await ensureChannel();
   await LocalNotifications.schedule({
     notifications: list.map((n) => ({
       id: n.id,

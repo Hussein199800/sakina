@@ -157,10 +157,70 @@ const server = http.createServer((req, res) => {
       const tile = await page.textContent('.tile-mosque b');
       if (tile !== 'الجامع الكبير') errors.push(`بطاقة الرئيسية لا تعرض أقرب مسجد: ${tile}`);
 
+      // التفسير: من لوح الآية، والتنقل، والمصدر ظاهر
+      await page.goto(`${base}#/mushaf/604`);
+      await page.waitForSelector('[data-ayah]');
+      await page.click('[data-ayah="6221"]');
+      await page.waitForTimeout(400);
+      await page.click('.sheet [data-tafsir], .sheet button:has-text("التفسير")');
+      await page.waitForSelector('.tf-src');
+      const tf = (await page.$$eval('.sheet', (x) => x.map((e) => e.textContent))).pop();
+      if (!/التفسير الميسر/.test(tf) || !/سورة الإخلاص/.test(tf) || !/مجمع الملك فهد/.test(tf)) errors.push(`التفسير: ${tf.slice(0, 120)}`);
+
+      // الحفظ: إضافة، ثم كشف آية، ثم تقييم يؤجل الموعد؛ والفتح وحده لا يسجل شيئاً
+      await page.goto(`${base}#/hifz`);
+      await page.waitForTimeout(400);
+      await page.click('[data-act="hz-add"]');
+      await page.waitForTimeout(400);
+      await page.selectOption('#hz-s', '112');
+      await page.click('.sheet [data-ok]');
+      await page.waitForTimeout(500);
+      await page.click('.hz-start');
+      await page.waitForSelector('.hz-ayah');
+      if (await page.$('.hz-ayah .quran-text')) errors.push('الحفظ: الآيات ليست مخفية عند الفتح');
+      const hz = () => page.evaluate(() => JSON.parse(localStorage.getItem('sakina.v1')).hifz[0]);
+      if ((await hz()).last) errors.push('الحفظ: الفتح وحده سُجّل مراجعة');
+      await page.click('.hz-ayah[data-a="1"]');
+      if ((await page.$$('.hz-ayah .quran-text')).length !== 1) errors.push('الحفظ: كشف آية واحدة لا يعمل');
+      await page.click('[data-act="hz-grade"][data-g="1"]');
+      await page.waitForTimeout(600);
+      const hg = await hz();
+      if (hg.step !== 1 || hg.due <= hg.last) errors.push(`الحفظ: التقييم ${JSON.stringify(hg)}`);
+
+      // الإحصاءات: الشهر، واختيار يوم من العمود يبقى بعد إعادة الرسم، وصلوات أمس
+      await page.goto(`${base}#/journal`);
+      await page.waitForTimeout(400);
+      await page.click('[data-act="st-range"][data-n="30"]');
+      if ((await page.$eval('[data-st-cols]', (e) => e.children.length)) !== 30) errors.push('الإحصاءات: الشهر لا يعرض ٣٠ يوماً');
+      const box = await (await page.$('[data-st-cols]')).boundingBox();
+      await page.mouse.click(box.x + box.width - 3, box.y + 5);
+      await page.waitForTimeout(200);
+      if (/اليوم/.test(await page.textContent('.st-nav b'))) errors.push('الإحصاءات: اختيار اليوم من العمود لا يعمل');
+      await page.click('[data-act="pr-day"][data-d="1"]');
+      await page.click('.pr-check[data-i="0"]');
+      await page.waitForTimeout(200);
+      if (!(await page.$('.pr-check[data-i="0"].on'))) errors.push('صلوات أمس: لا تُسجَّل');
+
+      // العبارات: عبارة المستخدم تُعرض نصاً لا شيفرة، وبعلامة «من كتابتي»
+      await page.goto(`${base}#/phrases`);
+      await page.waitForTimeout(400);
+      await page.click('[data-act="ph-add"]');
+      await page.waitForTimeout(400);
+      await page.fill('#ph-text', '<img src=x onerror=alert(1)> دعاء');
+      await page.click('.sheet [data-ok]');
+      await page.waitForTimeout(500);
+      const own = await page.textContent('.ph-item.own');
+      if (await page.$('.ph-item.own img') || !/من كتابتي/.test(own)) errors.push(`عبارة المستخدم: ${own}`);
+
+      // المختارات: تظهر من الأذكار ولا تساوي الورد الكامل
+      await page.goto(`${base}#/read/qhamd`);
+      await page.waitForTimeout(400);
+      if (!(await page.$('.quick-bar'))) errors.push('المختارات: لا رابط إلى الورد الكامل');
+
       // مداخل السور: البوابة من تبويب القرآن، وفتح سورة، والآية المستشهد بها من المصحف
       await page.goto(`${base}#/quran`);
       await page.waitForTimeout(400);
-      await page.click('.si-gate');
+      await page.click('.si-gate[data-to="#/suras"]');
       await page.waitForTimeout(400);
       if (!/#\/suras$/.test(page.url())) errors.push(`بوابة مداخل السور لم تُفتح: ${page.url()}`);
       const cards = await page.$$eval('.si-card', (x) => x.length);

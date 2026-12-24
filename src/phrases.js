@@ -1,0 +1,36 @@
+// العبارات الدورية: بطاقة مربعة صامتة تظهر ٥ ثوانٍ فوق التطبيقات. النصوص المقترحة هي أذكار المكتبة نفسها بمصادرها،
+// وما يضيفه المستخدم يُعرض مميّزاً بأنه من كتابته ولا يُنسب إلى مصدر.
+import { state } from './store.js';
+import { ITEM_BY_ID } from './data/adhkar.js';
+
+/** معرّفات أذكار قصيرة من المكتبة (النص والمصدر من المكتبة مباشرة) */
+export const PHRASE_IDS = [
+  'salawat-1', 'tasbihw-0', 'tasbihw-1', 'takbir-2', 'istighfar-0', 'hamd-1', 'tasbihw-4', 'tasbihw-3',
+  'quran-0', 'quran-4', 'quran-10', 'quran-11', 'quran-7', 'sunnah-6', 'sunnah-8', 'sunnah-5', 'sunnah-7', 'sunnah-15', 'istighfar-2',
+];
+export const EVERY = [15, 30, 60];
+export const PHRASE_COLORS = {
+  emerald: { label: 'زمردي', bg: '#1F5E43', ink: '#FFFFFF', accent: '#E3B98A' },
+  night: { label: 'ليلي', bg: '#101B2C', ink: '#F3EEDF', accent: '#E6C280' },
+  lavender: { label: 'بنفسجي', bg: '#4A4178', ink: '#FFFFFF', accent: '#D9C8F5' },
+  sand: { label: 'رملي', bg: '#F0DCC0', ink: '#3A2A1C', accent: '#7A4C2A' },
+  paper: { label: 'ورقي', bg: '#FFFDF7', ink: '#1F2A24', accent: '#1F5E43' },
+  sky: { label: 'سماوي', bg: '#1E4E66', ink: '#FFFFFF', accent: '#A9DDF0' },
+};
+export const PHRASE_SIZES = { s: { label: 'صغير', sp: 19, side: 180 }, m: { label: 'متوسط', sp: 23, side: 210 }, l: { label: 'كبير', sp: 28, side: 250 } };
+export const PHRASE_POS = { top: 'أعلى', center: 'وسط', bottom: 'أسفل' };
+export const OWN_LABEL = 'من كتابتي';
+
+/** العبارات المختارة بالترتيب: {t: النص، s: المصدر أو «من كتابتي»} */
+export function phraseList(p = state.settings.phrases) {
+  return p.picks.map((id) => ITEM_BY_ID[id]).filter(Boolean).map((it) => ({ t: it.t, s: it.s || '' }))
+    .concat(p.own.map((o) => ({ t: o.t, s: OWN_LABEL })));
+}
+
+const min = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+/** الإعداد كما يقرؤه أندرويد */
+export function phraseConfig(p = state.settings.phrases) {
+  const { bg, ink, accent } = PHRASE_COLORS[p.color];
+  const { sp, side } = PHRASE_SIZES[p.size];
+  return { on: p.on, every: p.every, list: phraseList(p), quiet: { on: p.quiet.on, from: min(p.quiet.from), to: min(p.quiet.to) }, bg, ink, accent, sp, side, pos: p.pos };
+}

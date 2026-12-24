@@ -1,6 +1,7 @@
 // تخصيص الرئيسية: البطاقات المتاحة وترتيبها والمخفي منها، والاختصارات التي يختارها المستخدم.
 // يُحفظ في state.settings.home، وقيمته null تعني الترتيب الافتراضي.
 import { state, save } from './store.js';
+import { QUICK } from './data/quick.js';
 
 /** بطاقات الرئيسية بالترتيب الافتراضي (العنوان والترويسة ثابتان أعلى الصفحة) */
 export const HOME_CARDS = [
@@ -24,6 +25,7 @@ export const SHORTCUTS = [
   { id: 'sleep', label: 'أذكار النوم', icon: 'moon', tone: 'indigo', to: '#/read/sleep' },
   { id: 'prayer', label: 'بعد الصلاة', icon: 'mosque', tone: 'teal', to: '#/read/prayer' },
   { id: 'mushaf', label: 'المصحف', icon: 'book', tone: 'teal', to: '#/quran' },
+  { id: 'hifz', label: 'الحفظ والمراجعة', icon: 'refresh', tone: 'indigo', to: '#/hifz' },
   { id: 'suras', label: 'مداخل السور', icon: 'list', tone: 'sand', to: '#/suras' },
   { id: 'tasbih', label: 'المسبحة', icon: 'beads', tone: 'teal', to: '#/tasbih' },
   { id: 'feel', label: 'صيدلية الروح', icon: 'heart', tone: 'rose', to: '#/library/feel' },
@@ -40,6 +42,7 @@ export const SHORTCUTS = [
   { id: 'journal', label: 'رحلتي', icon: 'journal', tone: 'teal', to: '#/journal' },
   { id: 'reminders', label: 'التذكيرات', icon: 'bell', tone: 'amber', to: '#/reminders' },
 ];
+SHORTCUTS.push(...QUICK.map((q) => ({ id: q.id, label: q.title, icon: q.icon, tone: q.tone, to: `#/read/${q.id}` })));
 export const MAX_SHORTCUTS = 8;
 export const DEFAULT_SHORTCUTS = ['morning', 'evening', 'qibla', 'qiyam'];
 

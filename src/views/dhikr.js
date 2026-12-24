@@ -5,6 +5,7 @@ import { copyText, shareText, shareImage } from '../native.js';
 import { toast, renderShareCard, dhikrText, openSheet, CARD_BACKGROUNDS, DEFAULT_CARD, THEMES, activeTheme } from '../ui.js';
 import { icon } from '../icons.js';
 import { num } from '../text.js';
+import { RELEASES_URL } from '../version.js';
 
 const extra = new Map();
 /** نصوص عابرة (أحاديث، آيات…) للنسخ والمشاركة؛ الأقدم يُحذف بعد ٢٠٠ نص حتى لا ينمو السجل بلا حد */
@@ -27,6 +28,7 @@ function payload(el) {
 }
 
 const fullText = (p) => `${dhikrText(p.text)}${p.source ? `\n\n[${num(p.source)}]` : ''}\n\n— من تطبيق سكينة`;
+const withLink = () => ({ ...DEFAULT_CARD, ...(state.app.card || {}) }).link;
 
 export const isFav = (id) => state.favorites.indexOf(id) !== -1;
 
@@ -51,6 +53,7 @@ function cardDesigner(p) {
     <div class="set-row"><span class="set-ic">${icon('info')}</span><div class="set-txt"><b>إظهار المصدر</b></div><button class="switch ${opt.source ? 'on' : ''}" role="switch" aria-checked="${opt.source}" data-flag="source"><i></i></button></div>
     <div class="set-row"><span class="set-ic">${icon('sparkle')}</span><div class="set-txt"><b>الزخرفة</b></div><button class="switch ${opt.ornament ? 'on' : ''}" role="switch" aria-checked="${opt.ornament}" data-flag="ornament"><i></i></button></div>
     <div class="set-row"><span class="set-ic">${icon('star')}</span><div class="set-txt"><b>اسم التطبيق</b></div><button class="switch ${opt.brand ? 'on' : ''}" role="switch" aria-checked="${opt.brand}" data-flag="brand"><i></i></button></div>
+    <div class="set-row"><span class="set-ic">${icon('share')}</span><div class="set-txt"><b>رابط التطبيق</b><small>بخط صغير أسفل البطاقة ومع الصورة</small></div><button class="switch ${opt.link ? 'on' : ''}" role="switch" aria-checked="${opt.link}" data-flag="link"><i></i></button></div>
     <div class="row-btns"><button class="btn btn-primary" data-cd-share>${icon('share')} مشاركة</button><button class="btn btn-ghost" data-close>إغلاق</button></div>`, {
     cls: 'sheet-tall',
     onMount: (body) => {
@@ -82,7 +85,7 @@ function cardDesigner(p) {
       body.querySelector('[data-cd-share]').addEventListener('click', async () => {
         if (!current) return;
         try {
-          const r = await shareImage(current);
+          const r = await shareImage(current, 'sakina.png', opt.link ? `سكينة: ${RELEASES_URL}` : '');
           if (r === 'downloaded') toast('تم حفظ البطاقة كصورة', 'download');
           else if (r === 'failed') toast('تعذّرت المشاركة', 'info');
         } catch (e) { toast('تعذّرت المشاركة', 'info'); }
@@ -112,7 +115,7 @@ export const actions = {
   'd-share': async (el) => {
     const p = payload(el);
     if (!p) return;
-    const r = await shareText(fullText(p));
+    const r = await shareText(`${fullText(p)}${withLink() ? `\n${RELEASES_URL}` : ''}`);
     if (r === 'copied') toast('تم نسخ النص لمشاركته');
     if (r === 'failed') toast('تعذّرت المشاركة، حاول مرة أخرى', 'info');
   },

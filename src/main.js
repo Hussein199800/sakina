@@ -1,5 +1,4 @@
-import { state, flush, today } from './store.js';
-import { dateKey } from './dates.js';
+import { state, flush, today, dayKey, holdDay } from './store.js';
 import { applyTheme, hasSheet, closeSheet, closeAllSheets, toast, labelSwitches } from './ui.js';
 import { setDigits } from './text.js';
 import { icon } from './icons.js';
@@ -33,6 +32,9 @@ import * as card from './views/card.js';
 import * as hadith from './views/hadith.js';
 import * as prophets from './views/prophets.js';
 import * as hajj from './views/hajj.js';
+import * as phrases from './views/phrases.js';
+import * as hifz from './views/hifz.js';
+import * as alerts from './views/alerts.js';
 import * as setup from './views/setup.js';
 import { actions as commonActions } from './views/common.js';
 import { actions as dhikrActions } from './views/dhikr.js';
@@ -44,7 +46,7 @@ const TABS = [
   { id: 'tasbih', label: 'المسبحة', icon: 'beads' },
   { id: 'more', label: 'المزيد', icon: 'grid' },
 ];
-const ROUTES = { setup, home, quran, mushaf, suras, group, mosques, library, read: reader, tasbih, more, journal, reminders, settings, qibla, names, zakat, qiyam, feel, customize, mywird, loved, card, hadith, prophets, hajj, whatsnew: more.whatsnew, about: more.about };
+const ROUTES = { setup, home, quran, mushaf, suras, group, mosques, library, read: reader, tasbih, more, journal, reminders, settings, qibla, names, zakat, qiyam, feel, customize, mywird, loved, card, hadith, prophets, hajj, phrases, alerts, hifz, whatsnew: more.whatsnew, about: more.about };
 const ACTIONS = Object.assign({}, commonActions, dhikrActions, ...Object.values(ROUTES).map((v) => v.actions || {}));
 const TAB_IDS = TABS.map((t) => t.id);
 
@@ -74,10 +76,14 @@ export function render(keepScroll = false) {
   const key = `${name}/${param}`;
   const same = key === currentKey;
   if (!same && !keepScroll) closeAllSheets();
-  const y = window.scrollY;
+  // الرجوع إلى صفحة سابقة يعيد موضعها: الموضع محفوظ في سجل التصفح نفسه
+  const saved = history.state && Number.isFinite(history.state.y) ? history.state.y : 0;
+  const y = same || keepScroll ? window.scrollY : saved;
+  clearTimeout(scrollTimer);
   if (current && current.unmount) current.unmount();
   current = view;
   currentKey = key;
+  if (name !== 'read' || !same) holdDay(false);
   today();
   viewEl.innerHTML = view.render(param);
   viewEl.className = `view ${view.full ? 'is-full' : ''} ${same ? '' : 'enter'}`;
@@ -87,10 +93,20 @@ export function render(keepScroll = false) {
     a.classList.toggle('active', a.dataset.tab === tab);
     if (a.dataset.tab === 'more') a.classList.toggle('badge', updateAvailable());
   });
-  if (view.mount) view.mount(viewEl, param);
+  if (view.mount) view.mount(viewEl, param, { restore: same || keepScroll || y > 0, y });
   labelSwitches(viewEl);
-  window.scrollTo(0, same || keepScroll ? y : 0);
+  window.scrollTo(0, y);
 }
+
+let scrollTimer;
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+window.addEventListener('scroll', () => {
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(() => {
+    const y = Math.round(window.scrollY);
+    if (!history.state || history.state.y !== y) history.replaceState({ ...(history.state || {}), y }, '');
+  }, 120);
+}, { passive: true });
 
 window.addEventListener('hashchange', () => render());
 document.addEventListener('app:refresh', () => render(true));
@@ -115,11 +131,11 @@ document.addEventListener('click', (e) => {
 });
 
 // تغيّر اليوم المحلي أثناء بقاء التطبيق مفتوحاً (منتصف الليل): تجديد العرض والمواعيد
-let dayKey = dateKey();
+let shownDay = dayKey();
 setInterval(() => {
-  const k = dateKey();
-  if (k === dayKey) return;
-  dayKey = k;
+  const k = dayKey();
+  if (k === shownDay) return;
+  shownDay = k;
   if (!document.hidden) render(true);
   rescheduleNotifications();
 }, 60000);
@@ -136,8 +152,12 @@ if (isNative) {
   App.addListener('resume', async () => {
     // العودة من صفحة إذن الفقاعة: تُفعَّل تلقائياً إن مُنح الإذن
     if (appState.app.overlayPending) {
-      appState.app.overlayPending = false;
-      if (await overlayGranted()) { appState.settings.overlay = true; toast('تم تفعيل الفقاعة العائمة', 'bubble'); }
+      const what = appState.app.overlayPending;
+      appState.app.overlayPending = '';
+      if (await overlayGranted()) {
+        if (what === 'phrases') appState.settings.phrases.on = true; else appState.settings.overlay = true;
+        toast(what === 'phrases' ? 'فُعّلت العبارات الدورية' : 'تم تفعيل الفقاعة العائمة', 'bubble');
+      }
       save();
     }
     render(true);

@@ -1,10 +1,12 @@
 // منطق التطبيق المشترك: الموقع والمواقيت، الفترة الزمنية، التقدّم والعادات، جدولة التنبيهات
-import { state, save, today, doneOf } from './store.js';
+import { state, save, today, doneOf, dayKey, dayRecord, setDayProvider } from './store.js';
 import { CITIES, DEFAULT_CITY } from './data/cities.js';
 import { CATEGORY_BY_ID, ITEM_BY_ID } from './data/adhkar.js';
+import { QUICK_BY_ID } from './data/quick.js';
 import { computeTimes, PRAYERS } from './prayer.js';
-import { ymdInTz, toHijri, addDays, dateKey } from './dates.js';
-import { scheduleAll, notificationsSupported, scheduleOverlays, overlaySupported, updateWidget } from './native.js';
+import { ymdInTz, toHijri, addDays } from './dates.js';
+import { scheduleAll, notificationsSupported, scheduleOverlays, overlaySupported, schedulePhrases, updateWidget } from './native.js';
+import { phraseConfig } from './phrases.js';
 import { occurrences, routeOf } from './reminders.js';
 import { num, pagesLabel } from './text.js';
 import { todayRange } from './khatma.js';
@@ -21,6 +23,9 @@ export function location() {
 export const methodKey = () => (state.settings.method === 'auto' ? location().method : state.settings.method);
 
 export const localToday = (now = new Date()) => ymdInTz(now, location().tz);
+const keyOf = (g) => `${g.y}-${String(g.m).padStart(2, '0')}-${String(g.d).padStart(2, '0')}`;
+// اليوم في التطبيق كله هو يوم المدينة المختارة
+setDayProvider((now) => keyOf(localToday(now)));
 export const hijriOf = (g) => toHijri(g, state.settings.hijriAdjust);
 
 export function timesFor(g) {
@@ -64,14 +69,15 @@ export const GREETINGS = {
 /** الورد المقترح الآن حسب الوقت وما أُنجز */
 export function suggestedWird(now = new Date()) {
   const t = timesFor(localToday(now));
-  const h = today();
   if (!t.fajr || !t.dhuhr || !t.asr || !t.isha) return 'morning';
-  if (now >= t.fajr && now < t.dhuhr) return 'morning';
-  if (now >= t.dhuhr && now < t.asr) return h.m ? 'prayer' : 'morning';
-  if (now >= t.asr && now < t.isha) return 'evening';
-  if (now >= t.isha) return h.e ? 'sleep' : 'evening';
-  return 'sleep';
+  const last = ['isha', 'maghrib', 'asr', 'dhuhr', 'fajr'].find((k) => t[k] && now >= t[k]);
+  return last ? wirdAfter(last, today())[0] : 'sleep';
 }
+
+// الورد المناسب بعد كل صلاة: الصباح حتى العصر، والمساء حتى العشاء، ثم النوم (القاعدة نفسها في التطبيق والويدجت)
+const WIRD_AFTER = { fajr: ['morning', 'أذكار الصباح'], dhuhr: ['morning', 'أذكار الصباح'], asr: ['evening', 'أذكار المساء'], maghrib: ['evening', 'أذكار المساء'], isha: ['sleep', 'أذكار النوم'] };
+/** بعد الظهر وقد أُتمّت أذكار الصباح: أذكار بعد السلام */
+const wirdAfter = (k, rec) => (k === 'dhuhr' && rec && rec.m ? ['prayer', 'أذكار بعد السلام'] : WIRD_AFTER[k]);
 
 // ---------- التقدّم ----------
 export function itemsOf(catId) {
@@ -90,6 +96,7 @@ export function itemsOf(catId) {
       return CATEGORY_BY_ID[cat] && CATEGORY_BY_ID[cat].items.find((x) => x.id === id);
     }).filter(Boolean);
   }
+  if (QUICK_BY_ID[catId]) return QUICK_BY_ID[catId].items.map((id) => ITEM_BY_ID[id]).filter(Boolean);
   return CATEGORY_BY_ID[catId] ? CATEGORY_BY_ID[catId].items : [];
 }
 
@@ -106,15 +113,20 @@ export function countOnce(item, catId) {
   const h = today();
   const done = doneOf(item.id);
   if (done >= item.n) return { itemDone: true, catDone: false, already: true };
-  state.progress.counts[item.id] = done + 1;
-  h.r += 1;
+  const pg = state.progress;
+  pg.counts[item.id] = done + 1;
+  pg.at = Date.now();
+  // إعادة القراءة بعد التصفير تُعدّ على الشاشة ولا تزيد إحصاء اليوم
+  if (done + 1 > (pg.max[item.id] || 0)) { pg.max[item.id] = done + 1; h.r += 1; }
   const itemDone = done + 1 >= item.n;
   let catDone = false;
   if (itemDone) {
     catDone = itemsOf(catId).every((it) => doneOf(it.id) >= it.n);
     // يُحتسب إتمام التصنيف الأصلي للذكر أيضاً (مثلاً عند قراءة أذكار الصباح من المفضلة)
     for (const c of new Set([catId, item.cat])) {
-      if (HABIT_FLAG[c] && (c === catId ? catDone : itemsOf(c).every((it) => doneOf(it.id) >= it.n))) h[HABIT_FLAG[c]] = 1;
+      if (!(c === catId ? catDone : c && itemsOf(c).length && itemsOf(c).every((it) => doneOf(it.id) >= it.n))) continue;
+      h.w[c] = 1;
+      if (HABIT_FLAG[c]) h[HABIT_FLAG[c]] = 1;
     }
   }
   save();
@@ -127,33 +139,35 @@ export function resetCat(catId) {
 }
 
 // ---------- العادات ----------
-const dayRec = (k) => state.history[k] || { m: 0, e: 0, p: 0, r: 0, t: 0, pr: [0, 0, 0, 0, 0] };
+export const dayRec = (k) => state.history[k] || dayRecord({});
 export const lit = (k) => { const r = dayRec(k); return r.m || r.e ? (r.m && r.e ? 2 : 1) : 0; };
-
-// الرجوع يوماً تقويمياً (لا ٢٤ ساعة) حتى لا يُقفز يوم عند تغيّر التوقيت الصيفي
-const prevDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, 12);
 
 export function streak(now = new Date()) {
   today();
-  let d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
-  if (!lit(dateKey(d))) d = prevDay(d);
+  // أيام تقويمية (لا ٢٤ ساعة) حتى لا يُقفز يوم عند تغيّر التوقيت الصيفي
+  let g = localToday(now);
+  if (!lit(keyOf(g))) g = addDays(g, -1);
   let n = 0;
-  while (lit(dateKey(d)) && n < 3650) { n += 1; d = prevDay(d); }
+  while (lit(keyOf(g)) && n < 3650) { n += 1; g = addDays(g, -1); }
   return n;
 }
 
-/** آخر ٧ أيام (الأقدم أولاً) */
-export function lastWeek() {
+/** آخر n يوماً (الأقدم أولاً) بتقويم المدينة المختارة؛ g.wd يوم الأسبوع */
+export function lastDays(n, now = new Date()) {
   today();
+  const t = localToday(now);
   const out = [];
-  const now = new Date();
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, 12);
-    const k = dateKey(d);
-    out.push({ key: k, date: d, rec: dayRec(k), isToday: i === 0 });
+  for (let i = n - 1; i >= 0; i--) {
+    const g = addDays(t, -i);
+    const k = keyOf(g);
+    out.push({ key: k, g, rec: dayRec(k), isToday: i === 0 });
   }
   return out;
 }
+export const lastWeek = () => lastDays(7);
+
+/** أُتمّ الورد اليوم فعلاً (لا وردٌ من أمس لا يزال مفتوحاً) */
+export const doneToday = (cat) => catProgress(cat) >= 1 && state.progress.date === dayKey();
 
 export const palms = () => Object.keys(state.history).filter((k) => lit(k) === 2).length;
 
@@ -235,7 +249,7 @@ export function buildNotifications(now = new Date()) {
 }
 
 /**
- * مواعيد الفقاعة العائمة لأسبوع: لأذكار الصباح والمساء والنوم المفعّلة.
+ * مواعيد الفقاعة العائمة لشهر، كالإشعارات: لأذكار الصباح والمساء والنوم المفعّلة.
  * يُتخطّى موعد اليوم إن كانت الأذكار قد أُتمّت قبله.
  */
 const BUBBLES = [
@@ -250,19 +264,18 @@ export function buildOverlays(now = new Date()) {
     const n = state.settings.notif[key];
     if (!n || !n.on) continue;
     const { hour, minute } = parseTime(n.time);
-    for (let d = 0; d < 7; d++) {
+    for (let d = 0; d < WINDOW_DAYS; d++) {
       const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, hour, minute, 0, 0);
       if (at <= now) continue;
-      if (d === 0 && catProgress(key) >= 1) continue;
+      if (d === 0 && doneToday(key)) continue;
       if (inQuiet(at)) continue;
-      out.push({ id: 7000 + slot * 10 + d, at, title, body, route: `/read/${key}` });
+      const p2 = (v) => String(v).padStart(2, '0');
+      // local: الساعة المحلية، ليعيد أندرويد حسابها عند تغيّر المنطقة الزمنية
+      out.push({ id: 7000 + slot * 100 + d, at, local: `${at.getFullYear()}-${p2(at.getMonth() + 1)}-${p2(at.getDate())}T${p2(hour)}:${p2(minute)}`, title, body, route: `/read/${key}` });
     }
   }
   return out;
 }
-
-// الورد المناسب بعد كل صلاة: الصباح حتى العصر، والمساء حتى العشاء، ثم النوم
-const WIRD_AFTER = { fajr: ['morning', 'أذكار الصباح'], dhuhr: ['morning', 'أذكار الصباح'], asr: ['evening', 'أذكار المساء'], maghrib: ['evening', 'أذكار المساء'], isha: ['sleep', 'أذكار النوم'] };
 
 /** بيانات الويدجت: مواقيت الصلوات الخمس لنحو شهر (من آخر صلاة مضت) بلا أي وقت غير متاح */
 export function widgetData(now = new Date(), days = WINDOW_DAYS) {
@@ -273,25 +286,55 @@ export function widgetData(now = new Date(), days = WINDOW_DAYS) {
     const t = timesFor(g);
     for (const k of FIVE) {
       if (!t[k]) continue;
-      const [wird, wirdLabel] = WIRD_AFTER[k];
-      items.push({ k, name: PRAYERS.find((p) => p.key === k).name, at: t[k].getTime(), wird, wirdLabel });
+      const [wird, wirdLabel] = wirdAfter(k, state.history[keyOf(g)]);
+      items.push({ k, d: keyOf(g), name: PRAYERS.find((p) => p.key === k).name, at: t[k].getTime(), wird, wirdLabel });
     }
     g = addDays(g, 1);
   }
   items.sort((a, b) => a.at - b.at);
-  // آخر صلاة مضت تكفي لتحديد الورد الحالي؛ ما قبلها لا حاجة له
   const firstFuture = items.findIndex((x) => x.at > now.getTime());
-  const from = firstFuture > 0 ? firstFuture - 1 : 0;
+  // آخر صلاة مضت، وكل صلوات يوم الصلاة القادمة ليكتمل صف الويدجت العريض
+  const dayStart = firstFuture === -1 ? -1 : items.findIndex((x) => x.d === items[firstFuture].d);
+  const from = firstFuture > 0 ? Math.min(firstFuture - 1, dayStart) : 0;
   return { city: loc.name || '', tz: loc.tz || '', arab: state.settings.digits !== 'latn', items: items.slice(from) };
 }
 
+/** أقرب تنبيه قادم من القائمة: {title, at (ms)} أو null */
+export function nextAlert(list, now = new Date()) {
+  let best = null;
+  for (const n of list) {
+    let at = n.at;
+    if (!at && n.daily) {
+      at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), n.daily.hour, n.daily.minute);
+      if (at <= now) at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, n.daily.hour, n.daily.minute);
+    }
+    if (at && at > now && (!best || at.getTime() < best.at)) best = { title: n.title, at: at.getTime() };
+  }
+  return best;
+}
+
+export const applyPhrases = () => schedulePhrases(phraseConfig());
+
 async function doReschedule() {
+  const r = await scheduleEverything();
+  if (notificationsSupported) {
+    state.app.lastSchedule = { at: Date.now(), ok: r.ok, count: r.count };
+    if (r.ok) state.app.lastScheduleOk = state.app.lastSchedule.at;
+    save();
+  }
+  return r;
+}
+
+async function scheduleEverything() {
   updateWidget(widgetData()).catch(() => {});
+  let overlayOk = true;
   if (overlaySupported) {
+    overlayOk = await applyPhrases();
     const q = state.settings.quiet;
-    await scheduleOverlays(buildOverlays(), { snooze: state.settings.snooze, quiet: { on: q.on, from: toMin(q.from), to: toMin(q.to) }, digits: state.settings.digits, enabled: !!state.settings.overlay });
+    overlayOk = (await scheduleOverlays(buildOverlays(), { snooze: state.settings.snooze, quiet: { on: q.on, from: toMin(q.from), to: toMin(q.to) }, digits: state.settings.digits, enabled: !!state.settings.overlay })) && overlayOk;
   }
   if (!notificationsSupported) { scheduleStatus = { ok: true, count: 0 }; return scheduleStatus; }
   try { scheduleStatus = await scheduleAll(buildNotifications()); } catch (e) { scheduleStatus = { ok: false, count: 0, error: 'schedule-failed' }; }
+  if (scheduleStatus.ok && !overlayOk) scheduleStatus = { ...scheduleStatus, ok: false, error: 'overlay-failed' };
   return scheduleStatus;
 }

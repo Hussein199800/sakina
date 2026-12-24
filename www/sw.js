@@ -1,7 +1,7 @@
 // عامل خدمة بسيط لتشغيل نسخة الويب بلا إنترنت (لا يُستخدم داخل تطبيق أندرويد)
 // اسم المخزن يحمل رقم الإصدار (يتحقق اختبار من مطابقته لـ src/version.js) فيُستبدل مع كل إصدار
 const PREFIX = 'sakina-';
-const CACHE = `${PREFIX}1.5.1`;
+const CACHE = `${PREFIX}1.5.2`;
 const SHELL = ['./', './index.html', './build/main.js', './build/styles.css', './build/fonts.css', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {

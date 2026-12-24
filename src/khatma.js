@@ -1,6 +1,5 @@
 // الختمة: خطة قراءة يومية بعدد صفحات ثابت من مصحف المدينة (٦٠٤ صفحات)
-import { state, save } from './store.js';
-import { dateKey } from './dates.js';
+import { state, save, dayKey, dayRecord } from './store.js';
 import { TOTAL_PAGES } from './data/quran-meta.js';
 
 export const PLANS = [
@@ -11,14 +10,14 @@ export const PLANS = [
 ];
 
 export function startKhatma({ perDay, time, remind, fromPage = 1 }) {
-  state.khatma = { startedAt: dateKey(), perDay, time, remind, page: fromPage, startPage: fromPage, log: {} };
+  state.khatma = { startedAt: dayKey(), perDay, time, remind, page: fromPage, startPage: fromPage, log: {} };
   save();
 }
 
 export const stopKhatma = () => { state.khatma = null; save(); };
 
 /** الصفحات المقروءة اليوم */
-export const readToday = (k = state.khatma) => (k && k.log[dateKey()]) || 0;
+export const readToday = (k = state.khatma) => (k && k.log[dayKey()]) || 0;
 
 /** ورد اليوم: من الصفحة … إلى الصفحة … */
 export function todayRange(k = state.khatma) {
@@ -32,6 +31,18 @@ export const daysLeft = (k = state.khatma) => (k ? Math.ceil((TOTAL_PAGES - k.pa
 
 export const progress = (k = state.khatma) => (k ? Math.min(1, (k.page - k.startPage) / (TOTAL_PAGES - k.startPage + 1)) : 0);
 
+/** يسجّل صفحة مقروءة في سجل اليوم المستقل عن الختمة؛ الصفحة الواحدة تُحسب مرة في اليوم */
+export function logPage(p) {
+  const d = dayKey();
+  if (state.readDay.date !== d) state.readDay = { date: d, pages: [] };
+  if (state.readDay.pages.indexOf(p) !== -1) return false;
+  state.readDay.pages.push(p);
+  const h = state.history[d] || (state.history[d] = dayRecord({}));
+  h.q += 1;
+  save();
+  return true;
+}
+
 /**
  * يُستدعى عند الانتقال من صفحة إلى التالية: إن كانت الصفحة المقروءة هي صفحة الختمة الحالية تتقدّم الختمة.
  * @returns {'advanced'|'finished'|null}
@@ -40,10 +51,12 @@ export function pageRead(p) {
   const k = state.khatma;
   if (!k || p !== k.page) return null;
   k.page += 1;
-  const d = dateKey();
+  logPage(p);
+  const d = dayKey();
   k.log[d] = (k.log[d] || 0) + 1;
   if (k.page > TOTAL_PAGES) {
     state.khatmaDone = (state.khatmaDone || 0) + 1;
+    state.khatmas.push({ from: k.startedAt || d, to: d });
     state.khatma = null;
     save();
     return 'finished';

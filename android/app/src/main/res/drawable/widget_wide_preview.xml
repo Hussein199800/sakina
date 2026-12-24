@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- معاينة مبسطة في قائمة الويدجت: خمس خانات والقادمة مميّزة -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="250dp" android:height="110dp" android:viewportWidth="250" android:viewportHeight="110">
+    <path android:fillColor="@color/widget_bg" android:pathData="M22,0h206a22,22 0 0 1 22,22v66a22,22 0 0 1 -22,22h-206a22,22 0 0 1 -22,-22v-66a22,22 0 0 1 22,-22z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M106,48h38a10,10 0 0 1 10,10v28a10,10 0 0 1 -10,10h-38a10,10 0 0 1 -10,-10v-28a10,10 0 0 1 10,-10z" />
+    <path android:fillColor="@color/widget_text" android:pathData="M160,16h70v8h-70z" />
+    <path android:fillColor="@color/widget_accent" android:pathData="M20,16h50v8h-50z" />
+    <path android:fillColor="@color/widget_btn_text" android:pathData="M112,62h26v5h-26zM115,76h20v5h-20z" />
+    <path android:fillColor="@color/widget_muted" android:pathData="M16,62h22v5h-22zM18,76h18v5h-18zM58,62h22v5h-22zM60,76h18v5h-18zM170,62h22v5h-22zM172,76h18v5h-18zM212,62h22v5h-22zM214,76h18v5h-18z" />
+</vector>

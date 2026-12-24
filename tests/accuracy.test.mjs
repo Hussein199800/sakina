@@ -303,3 +303,35 @@ test('الحج والعمرة: كل ذكر مطابق لـ«حصن المسلم�
   }
   assert.ok(checked >= 7);
 });
+
+test('التفسير الميسر: ٦٢٣٦ نصاً مرتبطاً بآياته، ومصدره معلن، ولا يختلط بين السور', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { SURAS } = await import('../src/data/quran-meta.js');
+  const { tafsirAt, TAFSIR } = await import('../src/tafsir.js');
+  let total = 0;
+  const all = [];
+  for (let s = 1; s <= 114; s++) {
+    const list = JSON.parse(await readFile(new URL(`../www/build/tafsir/${s}.json`, import.meta.url), 'utf8').catch(() => 'null'));
+    if (!list) return; // لم تُبنَ نسخة الويب بعد؛ ويتحقق البناء نفسه من العدد
+    assert.equal(list.length, SURAS[s - 1][1], `سورة ${s}`);
+    assert.ok(list.every((t) => typeof t === 'string' && t.trim()), `سورة ${s}`);
+    total += list.length;
+    all.push(list);
+  }
+  assert.equal(total, 6236);
+  assert.equal(tafsirAt(all[1], 286).to, 286);
+  assert.equal(tafsirAt(all[1], 287), null);
+  assert.equal(tafsirAt(all[0], 1).from, 1);
+  assert.match(tafsirAt(all[111], 1).text, /الأحد|أحد/);
+  assert.ok(TAFSIR.publisher && TAFSIR.version && TAFSIR.source);
+});
+
+test('بصمة النصوص: أي تغيير في حرف أو تشكيل أو مصدر أو عدد يحتاج مراجعة مقصودة', async () => {
+  const { createHash } = await import('node:crypto');
+  const { readFile } = await import('node:fs/promises');
+  const { ITEM_BY_ID } = await import('../src/data/adhkar.js');
+  const { DAILY_AHADITH } = await import('../src/data/spirit.js');
+  const hash = createHash('sha256').update(JSON.stringify([Object.keys(ITEM_BY_ID).sort().map((k) => [k, ITEM_BY_ID[k].t, ITEM_BY_ID[k].s, ITEM_BY_ID[k].n]), DAILY_AHADITH])).digest('hex');
+  const saved = (await readFile(new URL('./fixtures/texts.sha256', import.meta.url), 'utf8')).trim();
+  assert.equal(hash, saved, 'راجع النص مقابل مصدره، ثم حدّث tests/fixtures/texts.sha256');
+});

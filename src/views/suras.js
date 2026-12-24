@@ -1,7 +1,7 @@
 // «مداخل السور»: صفحة واحدة بكل سور القرآن بالترتيب، وكل سورة بطاقة تُفتح على: سبب التسمية، ووقت النزول،
 // وسبب النزول، ومقاصد السورة، وعدد الآيات. #/suras أو #/suras/18 لفتح سورة بعينها
 import { icon } from '../icons.js';
-import { num, esc, normalize } from '../text.js';
+import { num, esc, plural, normalize } from '../text.js';
 import { SURAS } from '../data/quran-meta.js';
 import { SURA_INFO } from '../data/sura-info.js';
 import { NOTES, NO_SABAB, PENDING, DISCLAIMER, SOURCES } from '../data/sura-notes.js';
@@ -55,7 +55,7 @@ function body(s) {
     ${sec(2, 'calendar', 'متى نزلت؟', when(s))}
     ${sec(3, 'book', 'سبب نزولها', sabab(s))}
     ${sec(4, 'list', 'من مقاصد السورة', `<p>${esc(SURA_INFO[s - 1][2])} <small class="src">المختصر</small></p>`)}
-    ${sec(5, 'quran', 'عدد آياتها', `<p>${num(ayas)} آية</p>`)}
+    ${sec(5, 'quran', 'عدد آياتها', `<p>${plural(ayas, ['', '', 'آيات', 'آية'])}</p>`)}
     <button class="btn btn-soft wide" data-act="go" data-to="#/mushaf/${suraStartPage(s)}">${icon('book')} اقرأ سورة ${name}</button>
   </div>`;
 }
@@ -66,7 +66,7 @@ function card(s) {
   return `<article class="si-card ${isOpen ? 'open' : ''}" id="sura-${s}">
     <button class="si-head" data-act="si-toggle" data-s="${s}" aria-expanded="${isOpen}">
       <span class="sura-num">${num(s)}</span>
-      <span class="sura-txt"><b>سورة ${name}</b><small>${placeName(SURA_INFO[s - 1][0])} · ${num(ayas)} آية</small></span>
+      <span class="sura-txt"><b>سورة ${name}</b><small>${placeName(SURA_INFO[s - 1][0])} · ${plural(ayas, ['', '', 'آيات', 'آية'])}</small></span>
       <span class="si-chev">${icon('down')}</span>
     </button>
     ${isOpen ? body(s) : ''}

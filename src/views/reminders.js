@@ -8,7 +8,7 @@ import { fullHead, refresh } from './common.js';
 import { timeButton, dateButton, pickTime, pickDate, fmtClock, fmtDay } from './pickers.js';
 import { openSheet, toast, confirmSheet } from '../ui.js';
 import { rescheduleNotifications } from '../services.js';
-import { notificationsSupported, ensureNotifyPermission, exactAlarmsAllowed, openExactAlarmSettings, isNative, overlaySupported, overlayGranted, openOverlaySettings, showOverlayNow } from '../native.js';
+import { notificationsSupported, ensureNotifyPermission, notifyAllowed, openExactAlarmSettings, exactAlarmsAllowed, isNative, overlaySupported, overlayGranted, openOverlaySettings, showOverlayNow } from '../native.js';
 
 export const full = true;
 export const tab = 'more';
@@ -38,7 +38,7 @@ export function render() {
   const list = state.reminders;
   return `${fullHead('التذكيرات', 'نذكّرك بما تحب في وقته')}
     ${notificationsSupported ? '' : `<p class="note">${icon('info')} التذكيرات تصل كإشعارات في تطبيق أندرويد. في المتصفح يمكنك إعدادها لتعمل عند تثبيت التطبيق.</p>`}
-    ${isNative ? '<p class="note" data-exact hidden></p>' : ''}
+    ${isNative ? '<p class="note" data-perm hidden></p><p class="note" data-exact hidden></p>' : ''}
     <section class="card set-card">
       <h2 class="set-title">${icon('sun')} الأذكار والصلاة</h2>
       ${baseRow('morning', 'sunrise', 'أذكار الصباح')}
@@ -47,6 +47,10 @@ export function render() {
       ${overlaySupported ? `<div class="set-row"><span class="set-ic">${icon('bubble')}</span><div class="set-txt"><b>فقاعة عائمة فوق التطبيقات</b><small>دائرة صغيرة تظهر فوق أي تطبيق في وقت أذكار الصباح والمساء والنوم</small></div>${sw(state.settings.overlay, 'rem-overlay')}</div>
       ${state.settings.overlay ? `<button class="link-row" data-act="rem-overlay-test">${icon('sparkle')} جرّب الفقاعة الآن ${icon('chevron')}</button>` : ''}` : ''}
       <div class="set-row"><span class="set-ic">${icon('mosque')}</span><div class="set-txt"><b>دخول وقت الصلاة</b><small>إشعار عند كل أذان</small></div>${sw(state.settings.notif.prayers, 'rem-prayers')}</div>
+    </section>
+    <section class="card set-card">
+      <button class="set-row link" data-act="go" data-to="#/phrases"><span class="set-ic">${icon('sparkle')}</span><div class="set-txt"><b>عبارات دورية</b><small>${state.settings.phrases.on ? `مفعّلة كل ${state.settings.phrases.every === 60 ? 'ساعة' : `${num(state.settings.phrases.every)} دقيقة`}` : 'ذكر أو دعاء قصير فوق التطبيقات كل ربع ساعة أو نصفها أو ساعة'}</small></div>${icon('chevron')}</button>
+      <button class="set-row link" data-act="go" data-to="#/alerts"><span class="set-ic">${icon('shield')}</span><div class="set-txt"><b>حالة التنبيهات</b><small>هل تعمل؟ وما الذي يمنعها إن لم تصل</small></div>${icon('chevron')}</button>
     </section>
 
     <section class="block">
@@ -72,7 +76,24 @@ export function render() {
     </section>`;
 }
 
+/** يعيد الجدولة ويُخبر بالنتيجة الفعلية: رسالة النجاح لا تظهر إن فشلت الجدولة */
+async function reschedule(okText, ic = 'bell') {
+  const r = await rescheduleNotifications();
+  if (r && !r.ok) toast('حُفظ اختيارك، لكن تعذّرت الجدولة على الهاتف. راجع «حالة التنبيهات»', 'info');
+  else if (okText) toast(okText, ic);
+  return r;
+}
+
 export function mount(root) {
+  // المفتاح مفعّل لكن النظام يمنعه: يُقال ذلك هنا بدل أن يبدو كل شيء سليماً
+  const perm = root.querySelector('[data-perm]');
+  const s = state.settings;
+  const wants = s.notif.morning.on || s.notif.evening.on || s.notif.sleep.on || s.notif.prayers || state.reminders.some((r) => r.on);
+  if (perm) Promise.all([wants ? notifyAllowed() : true, s.overlay || s.phrases.on ? overlayGranted() : true]).then(([n, o]) => {
+    if (n && o) return;
+    perm.hidden = false;
+    perm.innerHTML = `${icon('info')} ${n ? 'الفقاعة أو العبارات مفعّلة، لكن إذن «الظهور فوق التطبيقات» غير ممنوح فلن تظهر.' : 'التنبيهات مفعّلة هنا، لكن الإشعارات موقوفة لسكينة في إعدادات الهاتف فلن تظهر.'} <button class="link-btn" data-act="go" data-to="#/alerts">حالة التنبيهات</button>`;
+  });
   const exact = root.querySelector('[data-exact]');
   if (exact) exactAlarmsAllowed().then((ok) => {
     if (ok) return;
@@ -185,6 +206,22 @@ function addSheet() {
   });
 }
 
+/** شرح إذن الظهور فوق التطبيقات ثم فتح صفحته؛ what = ما يُفعَّل تلقائياً عند العودة بالإذن */
+export function askOverlay(what) {
+    openSheet(`<div class="center"><div class="about-logo">${icon('bubble')}</div><h3 class="sheet-title">إذن الظهور فوق التطبيقات</h3></div>
+      <p class="sheet-text">${what === 'phrases' ? 'لتظهر العبارات' : 'لتظهر الفقاعة'} فوق أي تطبيق تستخدمه، يحتاج أندرويد إلى إذن «الظهور فوق التطبيقات الأخرى».</p>
+      <ol class="upd-help-list"><li>اضغط «منح الإذن» لتفتح صفحة الإعداد.</li><li>فعّل الخيار بجانب «سكينة».</li><li>ارجع إلى التطبيق، وستُفعَّل تلقائياً.</li></ol>
+      <p class="muted small">لا يستخدم التطبيق هذا الإذن إلا لإظهار الفقاعة والعبارات في الأوقات التي تختارها.</p>
+      <div class="row-btns"><button class="btn btn-primary" data-grant>${icon('settings')} منح الإذن</button><button class="btn btn-ghost" data-close>لاحقاً</button></div>`, {
+      onMount: (body, close) => body.querySelector('[data-grant]').addEventListener('click', async () => {
+        state.app.overlayPending = what;
+        save();
+        close();
+        await openOverlaySettings();
+      }),
+    });
+}
+
 export const actions = {
   'rem-add': () => addSheet(),
   'rem-new': (el) => editor(null, el.dataset.kind),
@@ -194,7 +231,7 @@ export const actions = {
     if (!r.on && !(await permitted())) return;
     r.on = !r.on;
     save();
-    await rescheduleNotifications();
+    await reschedule();
     refresh();
   },
   'rem-base': async (el) => {
@@ -202,25 +239,14 @@ export const actions = {
     if (!n.on && !(await permitted())) return;
     n.on = !n.on;
     save();
-    await rescheduleNotifications();
+    await reschedule();
     refresh();
   },
   'rem-overlay': async () => {
     const s = state.settings;
     if (s.overlay) { s.overlay = false; save(); await rescheduleNotifications(); refresh(); return; }
-    if (await overlayGranted()) { s.overlay = true; save(); await rescheduleNotifications(); toast('ستظهر الفقاعة في أوقات الأذكار', 'bubble'); refresh(); return; }
-    openSheet(`<div class="center"><div class="about-logo">${icon('bubble')}</div><h3 class="sheet-title">إذن الظهور فوق التطبيقات</h3></div>
-      <p class="sheet-text">لتظهر الفقاعة فوق أي تطبيق تستخدمه، يحتاج أندرويد إلى إذن «الظهور فوق التطبيقات الأخرى».</p>
-      <ol class="upd-help-list"><li>اضغط «منح الإذن» لتفتح صفحة الإعداد.</li><li>فعّل الخيار بجانب «سكينة».</li><li>ارجع إلى التطبيق، وستُفعَّل الفقاعة تلقائياً.</li></ol>
-      <p class="muted small">لا يستخدم التطبيق هذا الإذن إلا لإظهار الفقاعة في أوقات التذكير التي تختارها.</p>
-      <div class="row-btns"><button class="btn btn-primary" data-grant>${icon('settings')} منح الإذن</button><button class="btn btn-ghost" data-close>لاحقاً</button></div>`, {
-      onMount: (body, close) => body.querySelector('[data-grant]').addEventListener('click', async () => {
-        state.app.overlayPending = true;
-        save();
-        close();
-        await openOverlaySettings();
-      }),
-    });
+    if (await overlayGranted()) { s.overlay = true; save(); await reschedule('فُعّلت الفقاعة لأوقات الأذكار المفعّلة', 'bubble'); refresh(); return; }
+    askOverlay('bubble');
   },
   'rem-overlay-test': async () => {
     const ok = await showOverlayNow('أذكار الصباح', 'هكذا ستظهر الفقاعة في وقت التذكير', '/read/morning');
@@ -231,7 +257,7 @@ export const actions = {
     if (!n.prayers && !(await permitted())) return;
     n.prayers = !n.prayers;
     save();
-    await rescheduleNotifications();
+    await reschedule();
     refresh();
   },
   'exact-open': () => openExactAlarmSettings(),
@@ -241,8 +267,7 @@ export const actions = {
     if (!v) return;
     n.time = v;
     save();
-    await rescheduleNotifications();
-    toast('تم تحديث وقت التذكير', 'bell');
+    await reschedule('تم تحديث وقت التذكير');
     refresh();
   },
 };

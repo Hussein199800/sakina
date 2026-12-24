@@ -36,7 +36,7 @@ const server = http.createServer((req, res) => {
       if (box.top < -1) errors.push(`${scale} #/${route}: النافذة تتجاوز أعلى الشاشة (${Math.round(box.top)})`);
       if (box.bottom > box.vh + 2) errors.push(`${scale} #/${route}: النافذة تتجاوز أسفل الشاشة`);
     }
-    for (const route of ['home', 'quran', 'library/daily', 'library/awrad', 'library/feel', 'library/loved', 'more', 'about', 'settings', 'customize', 'reminders', 'journal', 'tasbih', 'zakat/calc', 'zakat/people', 'card/new', 'loved', 'read/morning', 'mushaf/2', 'suras', 'qiyam', 'hadith/nawawi', 'prophets', 'hajj/hajj', 'names', 'mywird']) {
+    for (const route of ['home', 'quran', 'library/daily', 'library/awrad', 'library/feel', 'library/loved', 'more', 'about', 'settings', 'customize', 'reminders', 'journal', 'tasbih', 'zakat/calc', 'zakat/people', 'card/new', 'loved', 'read/morning', 'mushaf/2', 'suras', 'qiyam', 'hadith/nawawi', 'prophets', 'hajj/hajj', 'names', 'mywird', 'read/qmorning', 'phrases', 'alerts', 'hifz']) {
       await page.goto(`${base}#/${route}`);
       await page.waitForTimeout(500);
       const sw = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);

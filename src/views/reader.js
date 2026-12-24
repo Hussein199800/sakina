@@ -1,8 +1,9 @@
 // صفحة قراءة الأذكار: وضع الخشوع والتركيز (بطاقة واحدة + حلقة تقدّم) ووضع القائمة الكلاسيكي
-import { state, save, doneOf } from '../store.js';
+import { state, save, doneOf, holdDay } from '../store.js';
 import { icon } from '../icons.js';
-import { num, esc } from '../text.js';
+import { num, esc, plural } from '../text.js';
 import { CATEGORY_BY_ID } from '../data/adhkar.js';
+import { QUICK_BY_ID, QUICK_OF } from '../data/quick.js';
 import { itemsOf, countOnce, resetCat, catProgress, rescheduleNotifications } from '../services.js';
 import { ring, refresh } from './common.js';
 import { toolsRow } from './dhikr.js';
@@ -21,7 +22,7 @@ const META = {
   custom: { title: 'أذكاري الخاصة', icon: 'edit', empty: 'أضف أدعيتك وأذكارك الخاصة، وحدّد عدد تكرارها، وستُحفظ على جهازك.' },
   mywird: { title: 'وردي الخاص', icon: 'edit', empty: 'ابنِ وردك اليومي من أذكار المكتبة، واختر عدد تكرار كل ذكر. هذا ورد شخصي يختاره المستخدم، والأعداد فيه من اختيارك.' },
 };
-const titleOf = (id) => (CATEGORY_BY_ID[id] ? CATEGORY_BY_ID[id].title : META[id].title);
+const titleOf = (id) => (CATEGORY_BY_ID[id] || QUICK_BY_ID[id] || META[id]).title;
 
 const totals = () => {
   const total = items.length;
@@ -104,7 +105,33 @@ function listView() {
   }).join('')}</div>`;
 }
 
+/** رابط المختارات القصيرة داخل الورد، ورابط الورد الكامل داخل المختارات */
+function quickLink() {
+  const q = QUICK_BY_ID[catId];
+  if (q && catProgress(catId) >= 1) return '';
+  if (q) return `<div class="quick-bar"><span>${icon('info')} مختارات قصيرة بنصها وعددها كاملين، وليست الورد كله</span><button class="link-btn" data-act="go" data-to="#/read/${q.of}">فتح الورد الكامل ${icon('chevron')}</button></div>`;
+  const s = QUICK_OF[catId];
+  if (!s || catProgress(catId) > 0) return ''; // يظهر قبل البدء فقط
+  const n = itemsOf(s.id).length;
+  return `<div class="quick-bar"><span>${icon('route')} مسافر أو مشغول؟</span><button class="link-btn" data-act="go" data-to="#/read/${s.id}">${s.title} (${plural(n, ['ذكر واحد', 'ذكران', 'أذكار', 'ذكراً'])}) ${icon('chevron')}</button></div>`;
+}
+
+function quickDone(q) {
+  const full = catProgress(q.of) >= 1;
+  return `<div class="done-screen">
+    <div class="done-glow">${icon('check')}</div>
+    <h2>تقبّل الله منك</h2>
+    <p>أتممت ${q.title}. ${full ? `وأتممت ${titleOf(q.of)} كاملة اليوم.` : `ما قرأته محسوب في «${titleOf(q.of)}»، وتبقى بقيته متاحة متى تيسّر لك.`}</p>
+    <div class="row-btns">
+      <button class="btn btn-primary" data-act="back">${icon('back')} العودة</button>
+      ${full ? '' : `<button class="btn btn-soft" data-act="go" data-to="#/read/${q.of}">فتح الورد الكامل</button>`}
+      <button class="btn btn-ghost" data-act="r-review">مراجعة الأذكار</button>
+    </div>
+  </div>`;
+}
+
 function doneScreen() {
+  if (QUICK_BY_ID[catId]) return quickDone(QUICK_BY_ID[catId]);
   return `<div class="done-screen">
     <div class="done-glow">${icon('check')}</div>
     <h2>تقبّل الله منك</h2>
@@ -122,7 +149,7 @@ let stay = false; // إبقاء الذكر الحالي عند إعادة الر
 export function render(param) {
   const [id, start] = (param || '').split(':');
   if (id !== catId) review = false;
-  catId = CATEGORY_BY_ID[id] || META[id] ? id : 'morning';
+  catId = CATEGORY_BY_ID[id] || QUICK_BY_ID[id] || META[id] ? id : 'morning';
   items = itemsOf(catId);
   if (!items.length) {
     return `${header()}<div class="empty reader-empty">${icon(META[catId] ? META[catId].icon : 'book')}<p>${META[catId] ? META[catId].empty : ''}</p>
@@ -134,7 +161,7 @@ export function render(param) {
   }
   const allDone = catProgress(catId) >= 1;
   const body = allDone && !review && state.settings.readMode === 'focus' ? doneScreen() : state.settings.readMode === 'focus' ? focusView() : listView();
-  return `${header()}<div class="reader-body ${state.settings.readMode}">${body}</div>`;
+  return `${header()}${quickLink()}<div class="reader-body ${state.settings.readMode}">${body}</div>`;
 }
 
 function updateHeader(root) {
@@ -167,7 +194,7 @@ function tap(root, i, scope) {
     clearTimeout(advanceTimer);
     advanceTimer = setTimeout(() => {
       review = false;
-      if (state.settings.readMode === 'focus') refresh();
+      if (state.settings.readMode === 'focus') { refresh(); window.scrollTo(0, 0); }
       else toast('تقبّل الله منك، أتممت الأذكار', 'sparkle');
     }, 650);
     return;
@@ -212,8 +239,10 @@ function bindFocus(root) {
 }
 
 let rootRef;
-export function mount(root, param) {
+export function mount(root, param, { restore } = {}) {
   rootRef = root;
+  // ورد مفتوح عند منتصف الليل يُكمل ليوم بدايته
+  holdDay(true);
   bindFocus(root);
   const list = root.querySelector('.dlist');
   if (list) {
@@ -223,7 +252,7 @@ export function mount(root, param) {
       tap(root, +card.dataset.i, card);
     });
     const start = (param || '').split(':')[1];
-    if (start) { const el = root.querySelector(`#it-${start}`); if (el) setTimeout(() => el.scrollIntoView({ block: 'center' }), 60); }
+    if (start && !restore) { const el = root.querySelector(`#it-${start}`); if (el) setTimeout(() => el.scrollIntoView({ block: 'center' }), 60); }
   }
 }
 export function unmount() { clearTimeout(advanceTimer); }
@@ -240,7 +269,7 @@ export const actions = {
   'r-next': () => moveTo(rootRef, idx + 1),
   'r-review': () => { review = true; idx = 0; rootRef.querySelector('.reader-body').innerHTML = focusView(); bindFocus(rootRef); },
   'r-reset': async () => {
-    if (!(await confirmSheet('إعادة ضبط العداد', `سيُصفَّر عدّاد «${titleOf(catId)}» لتبدأ من جديد.`, 'تصفير'))) return;
+    if (!(await confirmSheet('إعادة ضبط العداد', `سيُصفَّر عدّاد «${titleOf(catId)}» لتبدأ من جديد، ويبقى ما أتممته محفوظاً في «رحلتي».${catId === 'favorites' || catId === 'mywird' || QUICK_BY_ID[catId] ? ' هذه الأذكار مشتركة مع أورادها الأصلية، فيُصفَّر عدّها هناك أيضاً.' : ''}`, 'تصفير'))) return;
     resetCat(catId);
     review = false;
     toast('تم تصفير العداد', 'refresh');

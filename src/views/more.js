@@ -3,6 +3,7 @@ import { state, save } from '../store.js';
 import { icon } from '../icons.js';
 import { num, esc, daysLabel, fmtPct } from '../text.js';
 import { VERSION, RELEASES_URL, APK_URL, VPN_NOTE } from '../version.js';
+import { TAFSIR } from '../tafsir.js';
 import { CHANGELOG } from '../data/changelog.js';
 import { checkForUpdate, updateAvailable } from '../updates.js';
 import { streak } from '../services.js';
@@ -11,7 +12,7 @@ import { openSheet, toast } from '../ui.js';
 import { devSignature } from '../dev-signature.js';
 import { shareText, openExternal, inAppUpdateSupported, canInstallUpdates, openInstallSettings, downloadAndInstall } from '../native.js';
 
-const SHARE_TEXT = 'سكينة: رفيقك الروحي اليومي 🌙\nأذكار الصباح والمساء كاملة بالتشكيل والمصدر، والقرآن الكريم، ومواقيت الصلاة، والمسبحة، وبوصلة القبلة. يعمل بدون إنترنت، مجاني وبلا إعلانات.';
+const SHARE_TEXT = 'سكينة: رفيقك الروحي اليومي 🌙\nأذكار الصباح والمساء كاملة بالتشكيل والمصدر، والقرآن الكريم مع التفسير الميسر، ومواقيت الصلاة، والمسبحة، وبوصلة القبلة. يعمل دون إنترنت، مجاني وبلا إعلانات.\n' + RELEASES_URL;
 
 // لا نفتح إلا روابط المستودع الرسمي حتى لو تغيّر ملف التحديث
 const safeUrl = (u) => (/^https:\/\/github\.com\/Hussein199800\/sakina\//.test(u || '') ? u : RELEASES_URL);
@@ -68,7 +69,7 @@ export const about = {
       <div class="about-logo">${icon('sparkle')}</div>
       <h2>سكينة</h2>
       <p class="muted">رفيقك الروحي اليومي · الإصدار ${num(VERSION)}</p>
-      <p>أذكار وأدعية من صحيح السنة مطابقة لـ«حصن المسلم»، والقرآن الكريم بنص مشروع Tanzil المُدقَّق، ومواقيت صلاة دقيقة. يعمل بالكامل بدون إنترنت، مجاناً وبلا إعلانات.</p>
+      <p>نص المصحف من Tanzil، وتُراجع الأذكار المشمولة بالاختبارات آلياً مقابل مرجعها في «حصن المسلم». ومعهما التفسير الميسر، ومواقيت الصلاة محسوبة على جهازك. مجاناً وبلا إعلانات.</p>
     </section>
     ${updateBanner()}
     <section class="card set-card">
@@ -81,7 +82,8 @@ export const about = {
       <h2 class="set-title">${icon('book')} المصادر والتراخيص</h2>
       <ul class="src-list">
         <li>نص المصحف وبياناته: مشروع <b>Tanzil</b> (tanzil.net)، بترخيص ${num("CC BY 3.0")} ودون أي تعديل.</li>
-        <li>الأذكار والأدعية: مطابقة لكتاب «حصن المسلم» للشيخ سعيد بن علي القحطاني رحمه الله.</li>
+        <li>التفسير: <b>التفسير الميسر</b>، مجمع الملك فهد لطباعة المصحف الشريف بالمدينة المنورة، عبر موسوعة القرآن الكريم QuranEnc.com، الإصدار <bdi data-digit-sample>${TAFSIR.version}</bdi>، دون أي تعديل.</li>
+        <li>الأذكار والأدعية: مرجعها «حصن المسلم» للشيخ سعيد بن علي القحطاني رحمه الله وكتب السنة، ومصدر كل ذكر مكتوب تحته. تقارن الاختبارات الآلية نصوص الأوراد والمواقف بالمرجع عند كل تعديل، وما ليس في «حصن المسلم» يُذكر مصدره من كتب الحديث.</li>
         <li>مقاصد السور والمكي والمدني: «المختصر في تفسير القرآن الكريم»، مركز تفسير للدراسات القرآنية.</li>
         <li>المساجد القريبة: بيانات OpenStreetMap المفتوحة (ODbL).</li>
         <li>الخطوط: IBM Plex Sans Arabic وAmiri وAmiri Quran وCairo وTajawal وAlmarai وNoto Kufi Arabic وReadex Pro وScheherazade New وNoto Naskh Arabic وLateef وAref Ruqaa، كلها بترخيص SIL Open Font License ${num('1.1')}، عبر حزم Fontsource.</li>

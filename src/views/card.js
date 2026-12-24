@@ -4,7 +4,7 @@ import { state, save } from '../store.js';
 import { icon } from '../icons.js';
 import { num, esc } from '../text.js';
 import { OCCASIONS, LOVED_DUAS, duaText, FORMS } from '../data/loved-duas.js';
-import { DEFAULT_SPEC, DUA_SIZES, DUA_TEMPLATES, renderDuaCard, cardPlainText, cardHeading, sourceLine } from '../duacard.js';
+import { DEFAULT_SPEC, DUA_SIZES, DUA_TEMPLATES, renderDuaCard, cardPlainText, appLine, cardHeading, sourceLine } from '../duacard.js';
 import { fullHead, refresh } from './common.js';
 import { openSheet, toast, dhikrText } from '../ui.js';
 import { shareImage, shareText, copyText, saveImageToGallery } from '../native.js';
@@ -91,6 +91,7 @@ function panelHtml() {
     return `<div class="cd-row"><span>صورة خلفية من جهازك</span><label class="btn btn-soft sm-btn">${icon('image')} ${s.bgImage ? 'تغيير' : 'اختيار'}<input type="file" accept="image/*" data-bg hidden></label>${s.bgImage ? `<button class="icon-btn sm" data-act="cd-set" data-k="bgImage" data-v="" aria-label="إزالة الصورة">${icon('x')}</button>` : ''}</div>
       ${s.type === 'person' ? `<div class="cd-row"><span>عبارة «${s.form === 'f' ? 'لا تنسوها' : s.form === 'p' ? 'لا تنسوهم' : 'لا تنسوه'} من دعائكم»</span><button class="switch ${s.headline ? 'on' : ''}" role="switch" aria-checked="${s.headline}" data-act="cd-toggle" data-k="headline"><i></i></button></div>` : ''}
       <div class="cd-row"><span>اسم التطبيق</span><button class="switch ${s.brand ? 'on' : ''}" role="switch" aria-checked="${s.brand}" data-act="cd-toggle" data-k="brand"><i></i></button></div>
+      <div class="cd-row"><span>رابط التطبيق بخط صغير</span><button class="switch ${s.link ? 'on' : ''}" role="switch" aria-checked="${s.link}" data-act="cd-toggle" data-k="link"><i></i></button></div>
       <input type="text" data-f="signature" maxlength="40" value="${esc(s.signature)}" placeholder="توقيعك (اختياري)" class="cd-alias" aria-label="التوقيع">`;
   }
   return `<div class="cd-tpls">${Object.entries(DUA_TEMPLATES).map(([k, v]) => `<button class="cd-tpl ${s.template === k && !s.bgImage ? 'on' : ''}" data-act="cd-set" data-k="template" data-v="${k}" style="background:linear-gradient(135deg,${v.c[0]},${v.c[1]});color:${v.c[2]}" aria-label="${v.label}">${v.label}</button>`).join('')}</div>`;
@@ -245,7 +246,7 @@ export const actions = {
   'cd-set': (el) => set({ [el.dataset.k]: el.dataset.v }),
   'cd-toggle': (el) => set({ [el.dataset.k]: !spec()[el.dataset.k] }),
   'cd-scale': (el) => set({ scale: Math.round(Math.max(0.8, Math.min(1.3, spec().scale + +el.dataset.d)) * 10) / 10 }),
-  'cd-share-img': async () => { const out = await ready(); if (out && (await shareImage(out.url, fileName())) === 'failed') toast('تعذّرت المشاركة، حاول مرة أخرى', 'info'); },
+  'cd-share-img': async () => { const out = await ready(); if (out && (await shareImage(out.url, fileName(), spec().link ? appLine() : '')) === 'failed') toast('تعذّرت المشاركة، حاول مرة أخرى', 'info'); },
   'cd-share-txt': async () => { if (await ready()) { const r = await shareText(cardPlainText(spec())); if (r === 'copied') toast('نُسخ النص'); if (r === 'failed') toast('تعذّرت المشاركة، حاول مرة أخرى', 'info'); } },
   'cd-save-img': async () => {
     const out = await ready();

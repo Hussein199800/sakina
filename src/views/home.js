@@ -177,7 +177,7 @@ const CARDS = {
     const n = streak();
     return { tile: true, html: `<button class="tile tile-streak span2" data-act="go" data-to="#/journal">
       <div><span class="eyebrow">${icon('flame')} أيام الالتزام</span><b class="streak-num">${num(n)}</b><small>${n === 1 ? 'يوم التزام' : 'أيام التزام متتالية'}</small></div>
-      <div class="week-stars">${week.map((d) => `<span class="ws ${d.rec.m && d.rec.e ? 'full' : d.rec.m || d.rec.e ? 'half' : ''} ${d.isToday ? 'today' : ''}">${icon('star')}<small>${WEEKDAY_LETTERS[d.date.getDay()]}</small></span>`).join('')}</div>
+      <div class="week-stars">${week.map((d) => `<span class="ws ${d.rec.m && d.rec.e ? 'full' : d.rec.m || d.rec.e ? 'half' : ''} ${d.isToday ? 'today' : ''}">${icon('star')}<small>${WEEKDAY_LETTERS[d.g.wd]}</small></span>`).join('')}</div>
     </button>` };
   },
 };
