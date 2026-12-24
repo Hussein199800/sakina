@@ -732,10 +732,11 @@ button.tile:active { transform: scale(.98); }
 .rem-next { color: var(--primary) !important; font-weight: 600; }
 .small-empty { padding: 26px 16px; background: var(--card); border-radius: var(--r-lg); border: 1px dashed var(--line); }
 .sugg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-gap: 10px; }
-.sugg { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 18px; background: var(--tbg); color: var(--text); text-align: right; min-height: 64px; }
-.sugg b { flex: 1; font-size: 13.5px; line-height: 1.45; }
-.sugg > .ic:last-child { width: 18px; height: 18px; color: var(--tfg); }
-.sugg .cat-ic { width: 38px; height: 38px; background: var(--card); }
+/* الأيقونة و«+» في الأعلى والعنوان تحتهما بعرض البطاقة كله، فلا تنكسر الكلمات مع تكبير الخط */
+.sugg { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "ic add" "title title"; align-items: center; align-content: start; grid-gap: 8px; padding: 12px; border-radius: 18px; background: var(--tbg); color: var(--text); text-align: right; min-height: 64px; }
+.sugg b { grid-area: title; align-self: start; font-size: 14px; line-height: 1.5; }
+.sugg > .ic:last-child { grid-area: add; width: 18px; height: 18px; color: var(--tfg); }
+.sugg .cat-ic { grid-area: ic; width: 38px; height: 38px; background: var(--card); }
 .kind-title { display: flex !important; align-items: center; gap: 8px; font-family: var(--ui) !important; font-size: 16px !important; }
 .kind-title .ic { color: var(--primary); }
 .days-pick { display: grid; grid-template-columns: repeat(7, 1fr); grid-gap: 6px; }
@@ -1100,7 +1101,8 @@ textarea.plain { font-family: var(--ui) !important; font-size: 16px !important; 
 .set-row .set-txt { min-width: 120px; }
 .set-row > .time-btn, .set-row > .switch, .set-row > .stepper, .set-row > .seg, .set-row > select { margin-inline-start: auto; }
 svg.ic { flex-shrink: 0; }
-.sugg b, .names-link > span, .names-link > div { min-width: 0; overflow-wrap: anywhere; }
+.names-link > span, .names-link > div { min-width: 0; overflow-wrap: anywhere; }
+.sugg b { min-width: 0; overflow-wrap: break-word; }
 .tb-bead .ring { width: 100%; height: 100%; }
 @supports (aspect-ratio: 1) {
   .tb-bead { width: min(260px, 100%); height: auto; aspect-ratio: 1; }
