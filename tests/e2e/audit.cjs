@@ -26,7 +26,7 @@ const problems = [];
           const out = [];
           const walk = (n) => { for (const c of n.childNodes) { if (c.nodeType === 3) { const t = c.textContent.trim(); if (t && bad.test(t) && !/^A[+-]$/.test(t) && !c.parentElement.closest('[data-digit-sample]')) out.push(t.slice(0, 60)); } else if (c.nodeType === 1 && !['SCRIPT', 'STYLE', 'svg'].includes(c.tagName)) walk(c); } };
           walk(document.body);
-          document.querySelectorAll('input').forEach((i) => { if (i.type !== 'search' && i.type !== 'file' && i.value && bad.test(i.value)) out.push(`[input ${i.type}] ${i.value}`); });
+          document.querySelectorAll('input').forEach((i) => { if (i.type !== 'search' && i.type !== 'file' && i.type !== 'range' && i.value && bad.test(i.value)) out.push(`[input ${i.type}] ${i.value}`); });
           const over = [...document.querySelectorAll('body *')].filter((e) => { const rc = e.getBoundingClientRect(); return rc.width > 0 && (rc.right > innerWidth + 1 || rc.left < -1) && !e.closest('.st-table,.mood-scroll,.chip-scroll,.cd-occ,.sheet-wrap,.tabbar,.sky-deco,svg'); }).slice(0, 3).map((e) => `${e.tagName}.${e.className}`.slice(0, 50));
           return { mixed: [...new Set(out)].slice(0, 8), over, sw: document.documentElement.scrollWidth > innerWidth };
         }, digits);

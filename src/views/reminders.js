@@ -38,7 +38,7 @@ export function render() {
   const list = state.reminders;
   return `${fullHead('التذكيرات', 'نذكّرك بما تحب في وقته')}
     ${notificationsSupported ? '' : `<p class="note">${icon('info')} التذكيرات تصل كإشعارات في تطبيق أندرويد. في المتصفح يمكنك إعدادها لتعمل عند تثبيت التطبيق.</p>`}
-    ${isNative ? '<p class="note" data-perm hidden></p><p class="note" data-exact hidden></p>' : ''}
+    ${isNative ? '<p class="note warn" data-perm hidden></p><p class="note warn" data-exact hidden></p>' : ''}
     <section class="card set-card">
       <h2 class="set-title">${icon('sun')} الأذكار والصلاة</h2>
       ${baseRow('morning', 'sunrise', 'أذكار الصباح')}

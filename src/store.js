@@ -31,7 +31,7 @@ export const DEFAULTS = {
     // اتباع وضع الهاتف: الواحة الهادئة نهاراً والسكينة الليلية في الوضع الداكن
     followSystem: false,
     // العبارات الدورية فوق التطبيقات: متوقفة افتراضياً (picks معرّفات من المكتبة، own من كتابة المستخدم)
-    phrases: { on: false, every: 60, picks: ['salawat-1', 'tasbihw-0', 'tasbihw-1', 'istighfar-0', 'takbir-2'], own: [], quiet: { on: true, from: '22:00', to: '07:00' }, color: 'emerald', size: 'm', pos: 'top' },
+    phrases: { on: false, every: 60, picks: ['salawat-1', 'tasbihw-0', 'tasbihw-1', 'istighfar-0', 'takbir-2'], own: [], quiet: { on: true, from: '22:00', to: '07:00' }, color: 'emerald', side: 150, pos: 'top' },
     // خط الواجهة وخط النصوص وحجم خط التطبيق كله
     uiFont: 'plex',
     textFont: 'amiri',
@@ -179,12 +179,13 @@ export function sanitize(st) {
   const ph = isObj(s.phrases) ? s.phrases : {};
   s.phrases = {
     on: !!ph.on,
-    every: oneOf(+ph.every, [15, 30, 60], 60),
+    every: oneOf(+ph.every, [5, 10, 15, 20, 30, 40, 45, 60, 90, 120, 180, 240], 60),
     picks: Array.isArray(ph.picks) ? ph.picks.filter((x, i, a) => safeId(x) && a.indexOf(x) === i).slice(0, 60) : dp.picks.slice(),
     own: Array.isArray(ph.own) ? uniqBy(ph.own.filter((o) => isObj(o) && safeId(o.id) && typeof o.t === 'string' && o.t.trim()), (o) => o.id).slice(0, 30).map((o) => ({ id: o.id, t: o.t.trim().slice(0, 140) })) : [],
     quiet: isObj(ph.quiet) ? { on: !!ph.quiet.on, from: TIME.test(ph.quiet.from) ? ph.quiet.from : dp.quiet.from, to: TIME.test(ph.quiet.to) ? ph.quiet.to : dp.quiet.to } : { ...dp.quiet },
     color: oneOf(ph.color, ['emerald', 'night', 'lavender', 'sand', 'paper', 'sky'], 'emerald'),
-    size: oneOf(ph.size, ['s', 'm', 'l'], 'm'),
+    // حتى ١٫٥٫٢ كانت ثلاثة أحجام ثابتة
+    side: Math.round(clampNum(ph.side, 120, 240, { s: 130, m: 150, l: 190 }[ph.size] || 150) / 10) * 10,
     pos: oneOf(ph.pos, ['top', 'center', 'bottom'], 'top'),
   };
   if (s.home !== null && !(isObj(s.home) && Array.isArray(s.home.order) && Array.isArray(s.home.hidden) && Array.isArray(s.home.shortcuts))) s.home = null;

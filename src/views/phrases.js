@@ -3,11 +3,12 @@ import { state, save } from '../store.js';
 import { icon } from '../icons.js';
 import { num, esc } from '../text.js';
 import { ITEM_BY_ID } from '../data/adhkar.js';
-import { PHRASE_IDS, EVERY, PHRASE_COLORS, PHRASE_SIZES, PHRASE_POS, OWN_LABEL, phraseList, phraseConfig } from '../phrases.js';
+import { PHRASE_IDS, EVERY, PHRASE_COLORS, SIDE, fontOf, everyLabel, PHRASE_POS, OWN_LABEL, phraseList, phraseConfig } from '../phrases.js';
 import { applyPhrases } from '../services.js';
 import { fullHead, refresh } from './common.js';
 import { timeButton, pickTime } from './pickers.js';
 import { openSheet, toast } from '../ui.js';
+import { slider, bindSlider } from './slider.js';
 import { overlaySupported, overlayGranted, showPhraseNow } from '../native.js';
 import { askOverlay } from './reminders.js';
 
@@ -16,16 +17,16 @@ export const tab = 'more';
 
 const P = () => state.settings.phrases;
 const sw = (on, act, extra = '') => `<button class="switch ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-act="${act}" ${extra}><i></i></button>`;
+const sideLabel = (v) => `${num(Math.round((v / 150) * 100))}٪`;
 let shown = 0;
 
 function preview() {
   const list = phraseList();
   const it = list[shown % Math.max(1, list.length)] || { t: 'اختر عبارة واحدة على الأقل', s: '' };
   const c = PHRASE_COLORS[P().color];
-  const z = PHRASE_SIZES[P().size];
-  return `<div class="ph-stage pos-${P().pos}"><div class="ph-card" style="background:${c.bg};color:${c.ink};border-color:${c.accent};width:${z.side}px;min-height:${z.side}px">
+  return `<div class="ph-stage pos-${P().pos}"><div class="ph-card" style="background:${c.bg};color:${c.ink};border-color:${c.accent};width:${P().side}px;min-height:${P().side}px">
       <span class="ph-x" aria-hidden="true">✕</span>
-      <p style="font-size:${z.sp}px">${esc(it.t)}</p>${it.s ? `<small style="color:${c.accent}">${esc(num(it.s))}</small>` : ''}</div></div>`;
+      <p style="font-size:${fontOf(P().side)}px">${esc(it.t)}</p>${it.s ? `<small style="color:${c.accent}">${esc(num(it.s))}</small>` : ''}</div></div>`;
 }
 
 const seg = (k, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="seg-btn ${String(P()[k]) === String(v) ? 'on' : ''}" data-act="ph-set" data-k="${k}" data-v="${v}" aria-pressed="${String(P()[k]) === String(v)}">${l}</button>`).join('')}</div>`;
@@ -35,10 +36,10 @@ export function render() {
   const n = phraseList().length;
   return `${fullHead('عبارات دورية', 'ذكر أو دعاء قصير يمرّ أمامك ثم يختفي')}
     ${overlaySupported ? '' : `<p class="note">${icon('info')} تظهر البطاقة فوق التطبيقات في تطبيق أندرويد فقط. يمكنك هنا إعدادها ومعاينتها.</p>`}
-    <p class="note" data-ph-perm hidden></p>
+    <p class="note warn" data-ph-perm hidden></p>
     <section class="card set-card">
       <div class="set-row"><span class="set-ic">${icon('sparkle')}</span><div class="set-txt"><b>إظهار العبارات</b><small>بطاقة مربعة صامتة تبقى ${num(5)} ثوانٍ</small></div>${sw(p.on, 'ph-toggle')}</div>
-      <div class="field"><span>كل</span>${seg('every', EVERY.map((m) => [m, m === 60 ? 'ساعة' : `${num(m)} دقيقة`]))}</div>
+      ${slider({ id: 'every', label: 'تظهر كل', value: everyLabel(p.every), min: 0, max: EVERY.length - 1, at: Math.max(0, EVERY.indexOf(p.every)), from: everyLabel(EVERY[0]), to: everyLabel(EVERY[EVERY.length - 1]) })}
       <div class="set-row"><span class="set-ic">${icon('moon')}</span><div class="set-txt"><b>ساعات الهدوء</b><small>لا تظهر العبارات فيها</small></div>${sw(p.quiet.on, 'ph-quiet')}</div>
       ${p.quiet.on ? `<div class="quiet-row"><span>من</span>${timeButton(p.quiet.from, 'data-act="ph-time" data-k="from"')}<span>إلى</span>${timeButton(p.quiet.to, 'data-act="ph-time" data-k="to"')}</div>` : ''}
       <p class="muted small">تظهر والشاشة مفتوحة فقط، وتُتخطى قرب وقت الصلاة وعند ظهور فقاعة الورد. وما فات موعده لا يُعوَّض.</p>
@@ -49,7 +50,7 @@ export function render() {
       ${preview()}
       ${n > 1 ? `<button class="link-row" data-act="ph-next">${icon('refresh')} عاين عبارة أخرى</button>` : ''}
       <div class="field"><span>اللون</span><div class="cd-bgs">${Object.keys(PHRASE_COLORS).map((k) => { const c = PHRASE_COLORS[k]; return `<button class="cd-bg ${p.color === k ? 'on' : ''}" data-act="ph-set" data-k="color" data-v="${k}" style="background:${c.bg}" aria-label="${c.label}" aria-pressed="${p.color === k}"><span style="color:${c.accent}">${icon('check')}</span></button>`; }).join('')}</div></div>
-      <div class="field"><span>الحجم</span>${seg('size', Object.keys(PHRASE_SIZES).map((k) => [k, PHRASE_SIZES[k].label]))}</div>
+      ${slider({ id: 'side', label: 'الحجم', value: sideLabel(p.side), min: SIDE.min, max: SIDE.max, step: SIDE.step, at: p.side, from: 'أصغر', to: 'أكبر' })}
       <div class="field"><span>الموضع</span>${seg('pos', Object.keys(PHRASE_POS).map((k) => [k, PHRASE_POS[k]]))}</div>
       ${overlaySupported ? `<button class="btn btn-soft wide" data-act="ph-test">${icon('sparkle')} جرّبها على الشاشة الآن</button>` : ''}
     </section>
@@ -63,6 +64,15 @@ export function render() {
 }
 
 export function mount(root) {
+  // أثناء السحب تتغير القيمة والمعاينة فقط، ويُحفظ الاختيار ويُجدول عند رفع الإصبع
+  bindSlider(root, 'every', (i) => everyLabel(EVERY[i]), async (i) => { P().every = EVERY[i]; save(); await applyPhrases(); });
+  bindSlider(root, 'side', (v) => {
+    const card = root.querySelector('.ph-card');
+    card.style.width = `${v}px`;
+    card.style.minHeight = `${v}px`;
+    card.querySelector('p').style.fontSize = `${fontOf(v)}px`;
+    return sideLabel(v);
+  }, async (v) => { P().side = v; save(); await applyPhrases(); });
   if (!overlaySupported || !P().on) return;
   overlayGranted().then((ok) => {
     const el = root.querySelector('[data-ph-perm]');
@@ -85,7 +95,7 @@ export const actions = {
     toast(overlaySupported ? 'فُعّلت العبارات الدورية' : 'حُفظ الاختيار، ويعمل في تطبيق أندرويد', 'sparkle');
   },
   'ph-grant': () => askOverlay('phrases'),
-  'ph-set': async (el) => { const { k, v } = el.dataset; P()[k] = k === 'every' ? +v : v; await commit(); },
+  'ph-set': async (el) => { const { k, v } = el.dataset; P()[k] = v; await commit(); },
   'ph-quiet': async () => { P().quiet.on = !P().quiet.on; await commit(); },
   'ph-time': async (el) => {
     const v = await pickTime(P().quiet[el.dataset.k], el.dataset.k === 'from' ? 'بداية ساعات الهدوء' : 'نهاية ساعات الهدوء');

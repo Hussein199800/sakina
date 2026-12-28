@@ -5,7 +5,7 @@ import { icon } from '../icons.js';
 import { num, plural } from '../text.js';
 import { WEEKDAYS } from '../dates.js';
 import { buildNotifications, nextAlert, rescheduleNotifications } from '../services.js';
-import { phraseList } from '../phrases.js';
+import { phraseList, everyLabel } from '../phrases.js';
 import { fullHead, fmtDate } from './common.js';
 import { fmtClock } from './pickers.js';
 import { toast } from '../ui.js';
@@ -50,7 +50,7 @@ export function render() {
       <h2 class="set-title">${icon('bell')} ما فعّلته أنت</h2>
       ${line(on.length ? true : null, 'الإشعارات', on.length ? on.join('، ') : 'لم تفعّل أي تنبيه بعد')}
       ${line(s.overlay ? true : null, 'فقاعة الورد', s.overlay ? 'مفعّلة' : 'متوقفة')}
-      ${line(s.phrases.on ? true : null, 'العبارات الدورية', s.phrases.on ? `كل ${s.phrases.every === 60 ? 'ساعة' : `${num(s.phrases.every)} دقيقة`}، ${plural(phraseList().length, ['عبارة واحدة', 'عبارتان', 'عبارات', 'عبارة'])}` : 'متوقفة')}
+      ${line(s.phrases.on ? true : null, 'العبارات الدورية', s.phrases.on ? `كل ${everyLabel(s.phrases.every)}، ${plural(phraseList().length, ['عبارة واحدة', 'عبارتان', 'عبارات', 'عبارة'])}` : 'متوقفة')}
       <button class="link-row" data-act="go" data-to="#/reminders">${icon('settings')} تعديل التذكيرات</button>
     </section>
     <div data-al-sys>${isAndroid ? '<div class="mushaf-loading"><span class="spinner"></span></div>' : ''}</div>`;

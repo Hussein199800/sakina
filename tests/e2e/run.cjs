@@ -266,6 +266,14 @@ const server = http.createServer((req, res) => {
 
       // العبارات: عبارة المستخدم تُعرض نصاً لا شيفرة، وبعلامة «من كتابتي»
       await page.goto(`${base}#/phrases`);
+      await page.waitForSelector('[data-lux="every"] input');
+      // السحب يغيّر النص فوراً ويُحفظ عند الاستقرار
+      for (const [id, v, key, want] of [['every', '0', 'every', 5], ['side', '120', 'side', 120]]) {
+        await page.$eval(`[data-lux="${id}"] input`, (e, x) => { e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+        await page.waitForTimeout(400);
+        const got = await page.evaluate((k) => JSON.parse(localStorage.getItem('sakina.v1')).settings.phrases[k], key);
+        if (got !== want) errors.push(`شريط ${id}: ${got}`);
+      }
       await page.waitForTimeout(400);
       await page.click('[data-act="ph-add"]');
       await page.waitForTimeout(400);

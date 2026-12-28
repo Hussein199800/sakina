@@ -43,9 +43,20 @@ export function inkOf(color, t, on = surfaces(t)) {
 /** سطح الحبّة المختارة: لون الثيم مخففاً فوق البطاقة أو الخلفية */
 export const pillSurfaces = (t) => [mix(t.primary, t.card, PILL[t.dark ? 'dark' : 'light']), mix(t.primary, t.bg, PILL[t.dark ? 'dark' : 'light'])];
 
+/** ألوان المعاني: ثابتة في كل الثيمات (الحذف أحمر، والتنبيه برتقالي، والتعديل أزرق، والتحديد والنجاح أخضر) */
+export const SIGNAL = {
+  light: { danger: '#C0271F', warn: '#A34A00', edit: '#0B5FBF', ok: '#1A7339' },
+  dark: { danger: '#FF8F86', warn: '#FFB45C', edit: '#82BBFF', ok: '#5FD68B' },
+};
+export const SIGNAL_BG = { light: 0.09, dark: 0.16 };
+
 export function themeVars(t) {
+  const mode = t.dark ? 'dark' : 'light';
+  const sig = {};
+  for (const k of Object.keys(SIGNAL[mode])) { sig[`--${k}`] = SIGNAL[mode][k]; sig[`--${k}-bg`] = rgba(SIGNAL[mode][k], SIGNAL_BG[mode]); }
   const pill = PILL[t.dark ? 'dark' : 'light'];
   return {
+    ...sig, '--on-signal': t.dark ? '#0B1210' : '#FFFFFF',
     '--bg': t.bg, '--card': t.card, '--primary': t.primary, '--secondary': t.secondary, '--text': t.text,
     '--muted': rgba(t.text, mutedAlpha(t)),
     '--faint': rgba(t.text, t.dark ? 0.42 : 0.4),

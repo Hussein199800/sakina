@@ -104,7 +104,7 @@ public final class PhraseCard {
             prefs(c).edit().remove(KEY_NEXT).apply();
             return;
         }
-        int every = Math.max(15, Math.min(240, cfg.optInt("every", 60)));
+        int every = Math.max(5, Math.min(240, cfg.optInt("every", 60)));
         long at = nextSlot(System.currentTimeMillis(), every, TimeZone.getDefault());
         PendingIntent pi = intent(c, at);
         // RTC دون WAKEUP: لا يوقظ الهاتف من أجل عبارة
@@ -174,7 +174,7 @@ public final class PhraseCard {
         WindowManager wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
         if (wm == null) return;
         dismiss(app);
-        int side = dp(app, Math.max(170, Math.min(280, style.optInt("side", 210))));
+        int side = dp(app, Math.max(120, Math.min(280, style.optInt("side", 150))));
         int ink = color(style, "ink", "#FFFFFF");
         int accent = color(style, "accent", "#D4A373");
 
@@ -192,11 +192,11 @@ public final class PhraseCard {
         LinearLayout col = new LinearLayout(app);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER);
-        col.setPadding(dp(app, 18), dp(app, 34), dp(app, 18), dp(app, 18));
+        col.setPadding(dp(app, 10), dp(app, 26), dp(app, 10), dp(app, 12));
         TextView t = new TextView(app);
         t.setText(text);
         t.setTextColor(ink);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(16, Math.min(34, style.optInt("sp", 23))));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(14, Math.min(34, style.optInt("sp", 17))));
         t.setTypeface(Typeface.SERIF, Typeface.BOLD);
         t.setGravity(Gravity.CENTER);
         t.setTextDirection(View.TEXT_DIRECTION_RTL);
@@ -216,8 +216,10 @@ public final class PhraseCard {
         TextView close = new TextView(app);
         close.setText("✕");
         close.setTextColor(ink);
-        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        close.setGravity(Gravity.CENTER);
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        // العلامة في الزاوية، ومساحة اللمس ٤٤ كاملة
+        close.setGravity(Gravity.TOP | Gravity.LEFT);
+        close.setPadding(dp(app, 12), dp(app, 5), 0, 0);
         close.setContentDescription("إغلاق");
         close.setOnClickListener(v -> dismiss(app));
         root.addView(close, new FrameLayout.LayoutParams(dp(app, 44), dp(app, 44), Gravity.TOP | Gravity.LEFT));

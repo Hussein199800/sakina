@@ -62,6 +62,12 @@ function counterLabel(it) {
   return left ? `${num(left)} / ${num(it.n)}` : '✓';
 }
 
+/** داخل الدائرة: المتبقي كبيراً، والعدد الكلي تحته، فلا ينكسر السطر مع ١٠٠ */
+function bigCount(it) {
+  const left = Math.max(0, it.n - doneOf(it.id));
+  return left ? `<b>${num(left)}</b><small>من ${num(it.n)}</small>` : '✓';
+}
+
 function focusView() {
   const it = items[idx];
   const done = doneOf(it.id);
@@ -77,7 +83,7 @@ function focusView() {
       <button class="nav-btn" data-act="r-prev" ${idx === 0 ? 'disabled' : ''} aria-label="السابق">${icon('back')}</button>
       <button class="big-counter ${isDone ? 'done' : ''}" data-tap-zone aria-label="عدّ: ${counterLabel(it)}">
         ${ring(done / it.n, 112, 8)}
-        <span class="bc-num" data-count>${counterLabel(it)}</span>
+        <span class="bc-num" data-big>${bigCount(it)}</span>
       </button>
       <button class="nav-btn" data-act="r-next" ${idx === items.length - 1 ? 'disabled' : ''} aria-label="التالي">${icon('chevron')}</button>
     </div>
@@ -179,6 +185,7 @@ function tap(root, i, scope) {
   tapFeedback(res.catDone ? 'done' : res.itemDone ? 'item' : 'tap');
   const done = doneOf(it.id);
   scope.querySelectorAll('[data-count]').forEach((el) => { el.textContent = counterLabel(it); });
+  scope.querySelectorAll('[data-big]').forEach((el) => { el.innerHTML = bigCount(it); });
   const counter = scope.querySelector('.big-counter, .pill-counter');
   const big = counter.classList.contains('big-counter');
   counter.querySelector('.ring').outerHTML = ring(done / it.n, big ? 112 : 40, big ? 8 : 4);

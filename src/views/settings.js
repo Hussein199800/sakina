@@ -228,7 +228,7 @@ function importSheet(incoming, file) {
       <table class="imp-table"><thead><tr><th></th><th>لديك الآن</th><th>في الملف</th></tr></thead><tbody>
         ${rows.map(([label, a, b]) => `<tr class="${b < a ? 'less' : ''}"><th>${label}</th><td>${num(a)}</td><td>${num(b)}</td></tr>`).join('') || '<tr><th>لا بيانات محفوظة</th><td>—</td><td>—</td></tr>'}
       </tbody></table>
-      ${less ? `<p class="note">${icon('info')} في الملف بيانات أقل مما لديك الآن. قد يكون نسخة أقدم.</p>` : ''}
+      ${less ? `<p class="note warn">${icon('info')} في الملف بيانات أقل مما لديك الآن. قد يكون نسخة أقدم.</p>` : ''}
       <div class="row-btns"><button class="btn btn-primary" data-ok>استيراد</button><button class="btn btn-ghost" data-close>إلغاء</button></div>`, {
       onMount: (el, close) => el.querySelector('[data-ok]').addEventListener('click', () => { ok = true; resolve(true); close(); }),
       onClose: () => { if (!ok) resolve(false); },

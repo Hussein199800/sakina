@@ -907,7 +907,7 @@ test('الحفظ: ١ ثم ٣ ثم ٧ ثم ١٤ ثم ٣٠ يوماً، والتع
 });
 
 test('العبارات الدورية: متوقفة افتراضياً، ونصوصها من المكتبة بمصدرها، وما كتبه المستخدم مميّز', async () => {
-  const { PHRASE_IDS, phraseList, phraseConfig, OWN_LABEL } = await import('../src/phrases.js');
+  const { PHRASE_IDS, EVERY, everyLabel, phraseList, phraseConfig, OWN_LABEL } = await import('../src/phrases.js');
   const { ITEM_BY_ID } = await import('../src/data/adhkar.js');
   assert.equal(DEFAULTS.settings.phrases.on, false);
   assert.equal(DEFAULTS.settings.phrases.every, 60);
@@ -917,6 +917,11 @@ test('العبارات الدورية: متوقفة افتراضياً، ونص�
   assert.deepEqual(phraseConfig(p).quiet, { on: true, from: 22 * 60, to: 7 * 60 });
   const s = sanitize({ ...structuredClone(DEFAULTS), settings: { ...structuredClone(DEFAULTS.settings), phrases: { on: true, every: 1, color: 'x', own: [{ id: '<i>', t: 'a' }], quiet: { from: '99:00' } } } });
   assert.equal(s.settings.phrases.every, 60);
+  const up = (o) => sanitize({ ...structuredClone(DEFAULTS), settings: { ...structuredClone(DEFAULTS.settings), phrases: o } }).settings.phrases;
+  assert.deepEqual(['s', 'm', 'l'].map((size) => up({ size }).side), [130, 150, 190], 'الأحجام القديمة تنتقل');
+  assert.equal(up({ side: 9999 }).side, 240);
+  for (const m of EVERY) { assert.equal(1440 % m, 0); assert.equal(up({ every: m }).every, m); assert.ok(everyLabel(m)); }
+  assert.equal(phraseConfig({ ...p, side: 120 }).side, 120);
   assert.equal(s.settings.phrases.color, 'emerald');
   assert.equal(s.settings.phrases.own.length, 0);
   assert.equal(s.settings.phrases.quiet.from, '22:00');
@@ -946,7 +951,7 @@ test('التنبيه التالي: الأقرب بين اليومي والمؤر
 });
 
 // ---------- ١٫٦: التباين، وبطاقة «الآن»، وسلامة الاستيراد، والتراجع في المسبحة ----------
-import { THEMES, themeVars, contrast, mix, surfaces, pillSurfaces, mutedAlpha, MIN_CONTRAST } from '../src/theme.js';
+import { THEMES, SIGNAL, SIGNAL_BG, themeVars, contrast, mix, surfaces, pillSurfaces, mutedAlpha, MIN_CONTRAST } from '../src/theme.js';
 import { readFileSync as readCss } from 'node:fs';
 
 test('كل نص ثانوي أو ملوّن يبلغ تباينه ٤٫٥ على كل سطح في الثيمات كلها', () => {
@@ -965,6 +970,11 @@ test('كل نص ثانوي أو ملوّن يبلغ تباينه ٤٫٥ على �
     for (const s of pillSurfaces(t)) ok(v['--pill-ink'], s, 'الحبّة المختارة');
     for (const s of [t.card, t.bg]) ok(t.primary, s, 'اللون الأساسي');
     ok(v['--on-primary'], t.primary, 'نص الزر');
+    const mode = t.dark ? 'dark' : 'light';
+    for (const [n, c] of Object.entries(SIGNAL[mode])) {
+      ok(v['--on-signal'], c, `نص فوق ${n}`);
+      for (const s of [t.card, t.bg]) { ok(c, s, n); ok(c, mix(c, s, SIGNAL_BG[mode]), `${n} على خلفيته`); }
+    }
   }
 });
 
