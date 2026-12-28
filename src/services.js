@@ -5,7 +5,7 @@ import { CATEGORIES, CATEGORY_BY_ID, ITEM_BY_ID } from './data/adhkar.js';
 import { QUICK_BY_ID, quickItems } from './data/quick.js';
 import { computeTimes, PRAYERS } from './prayer.js';
 import { ymdInTz, toHijri, addDays } from './dates.js';
-import { scheduleAll, notificationsSupported, scheduleOverlays, overlaySupported, schedulePhrases, updateWidget } from './native.js';
+import { scheduleAll, notifyAllowed, notificationsSupported, scheduleOverlays, overlaySupported, schedulePhrases, updateWidget } from './native.js';
 import { phraseConfig } from './phrases.js';
 import { occurrences, routeOf } from './reminders.js';
 import { num, pagesLabel } from './text.js';
@@ -253,7 +253,7 @@ export function buildNotifications(now = new Date()) {
     const [y, m, d] = last.split('-').map(Number);
     for (const c of COMEBACK) {
       const at = new Date(y, m - 1, d + c.after, 17, 30);
-      if (at > now && !inQuiet(at)) timed.push({ title: c.title, body: c.body, at, route: '#/home' });
+      if (at > now && !inQuiet(at)) timed.push({ title: c.title, body: c.body, at, route: '#/home', optional: true });
     }
   }
   // الأقرب زمناً أولاً، والصلاة تتقدّم عند التساوي؛ وصلوات الأسبوع الأول محجوزة فلا يُسقطها الحدّ
@@ -358,7 +358,9 @@ async function scheduleEverything() {
     overlayOk = (await scheduleOverlays(buildOverlays(), { snooze: state.settings.snooze, quiet: { on: q.on, from: toMin(q.from), to: toMin(q.to) }, digits: state.settings.digits, enabled: !!state.settings.overlay })) && overlayOk;
   }
   if (!notificationsSupported) { scheduleStatus = { ok: true, count: 0 }; return scheduleStatus; }
-  try { scheduleStatus = await scheduleAll(buildNotifications()); } catch (e) { scheduleStatus = { ok: false, count: 0, error: 'schedule-failed' }; }
+  // إشعار العودة مفعّل من البداية، فلا يُعدّ فشلاً عند من لم يمنح إذن الإشعارات أصلاً
+  const allowed = await notifyAllowed();
+  try { scheduleStatus = await scheduleAll(buildNotifications().filter((x) => allowed || !x.optional)); } catch (e) { scheduleStatus = { ok: false, count: 0, error: 'schedule-failed' }; }
   if (scheduleStatus.ok && !overlayOk) scheduleStatus = { ...scheduleStatus, ok: false, error: 'overlay-failed' };
   return scheduleStatus;
 }

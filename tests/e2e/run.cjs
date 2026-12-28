@@ -127,6 +127,10 @@ const server = http.createServer((req, res) => {
       if (at0 !== 'it-0' || at1 !== 'it-1') errors.push(`«أنت هنا» لم ينتقل: ${at0} ← ${at1}`);
       if (await page.isVisible('#it-0 .dhikr')) errors.push('الذكر المنتهي لم يُطوَ');
       await page.click('#it-0 [data-fold]');
+      // ذكران يكتملان متتابعين قبل انقضاء المهلة: يُطوى الاثنان
+      await page.evaluate(() => [1, 2].forEach((i) => { const b = document.querySelector(`#it-${i} .pill-counter`); for (let k = 0; k < 100 && !b.classList.contains('done'); k++) b.click(); }));
+      await page.waitForTimeout(700);
+      if (!(await page.$('#it-1.done')) || !(await page.$('#it-2.done'))) errors.push('إتمام ذكرين بسرعة ترك أحدهما غير مطوي');
       if (!(await page.isVisible('#it-0 .dhikr'))) errors.push('الذكر المطوي لا يُفتح باللمس');
       const picksBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('sakina.v1')).settings.phrases.picks.length);
       await page.click('.d-card:not(.done) [data-act="d-phrase"]');

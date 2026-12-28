@@ -4,7 +4,7 @@ import { icon } from '../icons.js';
 import { num, esc, plural } from '../text.js';
 import { CATEGORY_BY_ID } from '../data/adhkar.js';
 import { QUICK_BY_ID, QUICK_OF, isCustomQuick } from '../data/quick.js';
-import { startReading, beat, stopReading, timeLine, nextLine } from '../encourage.js';
+import { startReading, beat, stopReading, endReading, hasDhikr, timeLine, nextLine } from '../encourage.js';
 import { itemsOf, countOnce, resetCat, catProgress, dayRec, rescheduleNotifications } from '../services.js';
 import { ring, refresh } from './common.js';
 import { toolsRow } from './dhikr.js';
@@ -225,7 +225,7 @@ function updateHeader(root) {
 function tap(root, i, scope) {
   const it = items[i];
   beat(catId);
-  const first = !dayRec(dayKey()).r;
+  const first = !hasDhikr(dayRec(dayKey()));
   const res = countOnce(it, catId);
   if (first && !res.already) rescheduleNotifications(); // عاد إلى الذكر: يُعاد حساب موعد «العودة»
   if (res.already) { if (state.settings.readMode === 'focus' && i < items.length - 1) moveTo(root, i + 1); return; }
@@ -247,6 +247,7 @@ function tap(root, i, scope) {
   const fc = scope.querySelector('.focus-card');
   if (fc) fc.classList.add('done');
   if (res.catDone) {
+    endReading();
     rescheduleNotifications(); // لا تظهر فقاعة اليوم بعد إتمام الأذكار
     clearTimeout(advanceTimer);
     advanceTimer = setTimeout(() => {
@@ -262,7 +263,8 @@ function tap(root, i, scope) {
     idx = after === -1 ? undone() : after;
     // مهلة قصيرة ليرى علامة الإتمام قبل أن تُطوى البطاقة
     advanceTimer = setTimeout(() => {
-      scope.classList.add('done');
+      // كل ما اكتمل، لا هذه وحدها: قد يُتمّ ذكرين متتابعين قبل انقضاء المهلة
+      root.querySelectorAll('.d-card').forEach((c, j) => c.classList.toggle('done', doneOf(items[j].id) >= items[j].n));
       markList(root, idx);
       const card = root.querySelector(`#it-${idx}`);
       if (card && state.settings.autoAdvance) showCard(card);
@@ -303,11 +305,12 @@ function bindFocus(root) {
 }
 
 let rootRef;
+const resumeReading = () => { if (items.length && catProgress(catId) < 1) startReading(); else endReading(); };
 export function mount(root, param, { restore } = {}) {
   rootRef = root;
   // ورد مفتوح عند منتصف الليل يُكمل ليوم بدايته
   holdDay(true);
-  startReading();
+  resumeReading();
   bindFocus(root);
   const list = root.querySelector('.dlist');
   if (list) {
@@ -328,7 +331,7 @@ export function unmount() { clearTimeout(advanceTimer); stopReading(catId); }
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('visibilitychange', () => {
     if (!rootRef || !rootRef.querySelector('.reader-body')) return;
-    if (document.hidden) stopReading(catId); else startReading();
+    if (document.hidden) stopReading(catId); else resumeReading();
   });
 }
 

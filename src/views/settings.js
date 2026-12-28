@@ -9,7 +9,7 @@ import { fullHead, refresh, fmtDate, fmtTime } from './common.js';
 import { VERSION } from '../version.js';
 import { restart as restartSetup } from './setup.js';
 import { THEMES, openSheet, confirmSheet, toast } from '../ui.js';
-import { getPosition, saveTextFile } from '../native.js';
+import { getPosition, saveTextFile, ensureNotifyPermission, isNative } from '../native.js';
 import { timeButton, pickTime } from './pickers.js';
 import { UI_FONTS, TEXT_FONTS, UI_SCALES } from '../fonts.js';
 import { everyLabel } from '../phrases.js';
@@ -303,7 +303,14 @@ export function cityPicker(onDone) {
 export const actions = {
   // استبدال العنوان لا إضافته: زر الرجوع يخرج من الإعدادات ولا يمر على كل تبويب فتحته
   'set-tab': (el) => { state.app.setTab = el.dataset.k; save(); window.history.replaceState(window.history.state, '', '#/settings'); refresh(); },
-  'set-comeback': () => { state.settings.notif.comeback = !state.settings.notif.comeback; save(); rescheduleNotifications(); refresh(); },
+  'set-comeback': async () => {
+    const n = state.settings.notif;
+    n.comeback = !n.comeback;
+    save();
+    refresh();
+    if (n.comeback && isNative && !(await ensureNotifyPermission())) toast('إذن الإشعارات غير ممنوح، فلن تصلك الرسالة', 'info');
+    rescheduleNotifications();
+  },
   'set-theme': (el) => { state.settings.theme = el.dataset.k; save(); document.dispatchEvent(new Event('app:theme')); },
   'set-font': (el) => { state.settings.fontSize = Math.max(18, Math.min(44, state.settings.fontSize + +el.dataset.d)); save(); document.dispatchEvent(new Event('app:theme')); },
   'set-toggle': (el) => {

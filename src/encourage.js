@@ -23,9 +23,11 @@ export const COMEBACK = [
 export const AWAY_DAYS = 3;
 
 const utc = (k) => { const [y, m, d] = k.split('-').map(Number); return Date.UTC(y, m - 1, d); };
-/** آخر يوم قرأ فيه المستخدم ذكراً واحداً على الأقل، أو '' */
+/** هل في هذا اليوم ذكر؟ من الأوراد أو المسبحة */
+export const hasDhikr = (r) => !!r && (r.r > 0 || r.t > 0);
+/** آخر يوم ذكر، أو '' */
 export function lastDhikrDay() {
-  return Object.keys(state.history).filter((k) => state.history[k] && state.history[k].r > 0).sort().pop() || '';
+  return Object.keys(state.history).filter((k) => hasDhikr(state.history[k])).sort().pop() || '';
 }
 /** هل نعرض بطاقة العودة؟ تختفي مع أول ذكر أو عند إغلاقها */
 export function welcomeBack() {
@@ -50,7 +52,9 @@ export function beat(catId, now = Date.now()) {
   }
   beatAt = now;
 }
-export function stopReading(catId, now = Date.now()) { beat(catId, now); beatAt = 0; }
+export function stopReading(catId, now = Date.now()) { if (beatAt) beat(catId, now); beatAt = 0; }
+/** اكتمل الورد: ما بعده تصفّح لا قراءة */
+export function endReading() { beatAt = 0; }
 export const minutesOf = (catId) => Math.round(((state.progress.time || {})[catId] || 0) / 60000);
 
 /** «قضيت ١٠ دقائق مع أذكار الصباح»، أو '' إن كان أقل من دقيقة */

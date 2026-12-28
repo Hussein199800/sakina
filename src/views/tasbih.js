@@ -1,5 +1,7 @@
 // التبويب الثالث: المسبحة والخشوع
 import { state, save, today } from '../store.js';
+import { hasDhikr } from '../encourage.js';
+import { rescheduleNotifications } from '../services.js';
 import { icon } from '../icons.js';
 import { num, esc } from '../text.js';
 import { TASBIHAT } from '../data/spirit.js';
@@ -79,7 +81,9 @@ function count(root) {
   if (taps.length > MAX_UNDO) taps.shift();
   tb.count += 1;
   tb.total += 1;
+  const first = !hasDhikr(h);
   h.t += 1;
+  if (first) rescheduleNotifications(); // أول ذكر اليوم يؤخّر موعد «العودة»
   let kind = 'tap';
   if (tb.target && tb.count >= tb.target) {
     tb.rounds += 1;

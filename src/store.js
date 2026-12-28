@@ -189,14 +189,14 @@ export function sanitize(st) {
     own: Array.isArray(ph.own) ? uniqBy(ph.own.filter((o) => isObj(o) && safeId(o.id) && typeof o.t === 'string' && o.t.trim()), (o) => o.id).slice(0, 30).map((o) => ({ id: o.id, t: o.t.trim().slice(0, 140) })) : [],
     quiet: isObj(ph.quiet) ? { on: !!ph.quiet.on, from: TIME.test(ph.quiet.from) ? ph.quiet.from : dp.quiet.from, to: TIME.test(ph.quiet.to) ? ph.quiet.to : dp.quiet.to } : { ...dp.quiet },
     color: oneOf(ph.color, ['emerald', 'night', 'lavender', 'sand', 'paper', 'sky'], 'emerald'),
-    // حتى ١٫٥٫٢ كانت ثلاثة أحجام ثابتة
-    side: Math.round(clampNum(ph.side, 120, 240, { s: 130, m: 150, l: 190 }[ph.size] || 150) / 10) * 10,
+    // حتى ١٫٥٫٢ كانت ثلاثة أحجام ثابتة. القديم أولاً: دمج الافتراضيات يسبق التصحيح فيضع side وy، والحقل القديم يُحذف بعد أول نقل
+    side: Math.round(clampNum({ s: 130, m: 150, l: 190 }[ph.size] || ph.side, 120, 240, 150) / 10) * 10,
     shape: oneOf(ph.shape, ['square', 'wide', 'pill', 'circle'], 'square'),
     alpha: Math.round(clampNum(ph.alpha, 50, 100, 100)),
     pace: Math.round(clampNum(ph.pace, 60, 200, 100)),
     // الموضع نسبة من المساحة الحرة حول البطاقة. حتى ١٫٥٫٢ كان: أعلى أو وسط أو أسفل
     x: Math.round(clampNum(ph.x, 0, 100, 50)),
-    y: Math.round(clampNum(ph.y, 0, 100, { top: 6, center: 50, bottom: 94 }[ph.pos] || 6)),
+    y: Math.round(clampNum({ top: 6, center: 50, bottom: 94 }[ph.pos] || ph.y, 0, 100, 6)),
   };
   if (s.home !== null && !(isObj(s.home) && Array.isArray(s.home.order) && Array.isArray(s.home.hidden) && Array.isArray(s.home.shortcuts))) s.home = null;
   else if (s.home) for (const k of ['order', 'hidden', 'shortcuts']) s.home[k] = s.home[k].filter((x) => typeof x === 'string');

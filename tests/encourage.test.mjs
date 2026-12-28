@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const mem = {};
 globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
-const { state, dayKey, sanitize } = await import('../src/store.js');
+const { state, dayKey, sanitize, replaceAll } = await import('../src/store.js');
 const { buildNotifications } = await import('../src/services.js');
 const e = await import('../src/encourage.js');
 
@@ -45,4 +45,22 @@ test('الحالة: الوقت والتبويب يُنقّيان عند التل
   const s = sanitize({ progress: { date: '', counts: {}, time: { morning: -4, evening: 'x', sleep: 60000 } }, app: { setTab: 'zz', backSeen: 5 }, settings: { notif: { comeback: 'x' } } });
   assert.deepEqual(s.progress.time, { sleep: 60000 });
   assert.equal(s.app.setTab, 'look'); assert.equal(s.app.backSeen, '');
+});
+test('المسبحة ذكر أيضاً: من يسبّح بها لا يُعدّ منقطعاً', () => {
+  reset(9); state.history[key(1)] = { r: 0, t: 33, w: {} };
+  assert.equal(e.lastDhikrDay(), key(1)); assert.equal(e.welcomeBack(), null);
+});
+test('إشعار العودة اختياري: يُستثنى دون إذن فلا يظهر تحذير كاذب', () => {
+  reset(0); assert.ok(buildNotifications().filter(isBack).every((x) => x.optional));
+});
+test('بعد اكتمال الورد لا يزيد الوقت بالتصفّح', () => {
+  state.progress.time = {}; e.startReading(1000); e.beat('sleep', 61000); e.endReading();
+  e.stopReading('sleep', 600000); assert.equal(e.minutesOf('sleep'), 1);
+});
+test('الترقية من 1.5.2: حجم العبارة وموضعها ينتقلان بعد دمج الافتراضيات', () => {
+  replaceAll({ settings: { phrases: { on: true, every: 15, size: 'l', pos: 'bottom', picks: ['salawat-1'], own: [] } } });
+  const p = state.settings.phrases;
+  assert.deepEqual([p.side, p.y, p.size, p.pos], [190, 94, undefined, undefined]);
+  p.side = 130; p.y = 20; replaceAll(JSON.parse(JSON.stringify(state)));
+  assert.deepEqual([state.settings.phrases.side, state.settings.phrases.y], [130, 20]);
 });
