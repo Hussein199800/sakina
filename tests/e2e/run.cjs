@@ -26,7 +26,10 @@ const server = http.createServer((req, res) => {
   const browser = await chromium.launch();
   const errors = [];
   const shots = process.argv.includes('--shots');
-  for (const theme of ['oasis', 'midnight', 'dawn', 'royal']) {
+  // كل ثيم في سياق مستقل، فتعمل معاً
+  await Promise.all(['oasis-routes', 'oasis', 'midnight', 'dawn', 'royal'].map(async (job) => {
+    // جولة الصفحات وتفاعلات الثيم الأول في سياقين مستقلين
+    const theme = job.split('-')[0];
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'ar', timezoneId: 'Africa/Cairo', hasTouch: true, geolocation: { latitude: 35.9306, longitude: 36.6339 }, permissions: ['geolocation'] });
     await ctx.addInitScript(([t, v]) => {
       if (!localStorage.getItem('sakina.v1')) localStorage.setItem('sakina.v1', JSON.stringify({ settings: { theme: t, location: { type: 'city', cityId: 5 } }, app: { welcomed: true, lastSeenVersion: v, autoUpdate: false } }));
@@ -46,7 +49,7 @@ const server = http.createServer((req, res) => {
 
     // أخطاء تحميل الشبكة متوقعة في اختبار انقطاع خدمة الخرائط، ولها فحص خاص
     page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`${theme}: ${m.text()}`); });
-    const routes = theme === 'oasis'
+    const routes = job === 'oasis' ? [] : theme === 'oasis'
       ? ['home', 'quran', 'mushaf/1', 'mushaf/50', 'library', 'read/morning', 'read/evening:3', 'tasbih', 'more', 'journal', 'reminders', 'settings', 'settings/look', 'settings/read', 'settings/data', 'search', 'qibla', 'names', 'whatsnew', 'read/favorites', 'read/custom', 'read/salawat', 'read/hamd', 'zakat', 'group', 'mosques', 'suras', 'suras/112', 'read/anger', 'read/distress', 'library/awrad', 'library/feel', 'feel/angry', 'feel/sick', 'qiyam', 'customize', 'mywird', 'about', 'read/istighfar', 'read/mywird', 'library/loved', 'loved', 'card/new', 'zakat/people', 'zakat/log', 'hadith/nawawi', 'hadith/riyad', 'prophets', 'hajj/umrah', 'hajj/hajj']
       : ['home', 'quran', 'mushaf/2', 'read/morning', 'more', 'suras/96'];
     for (const r of routes) {
@@ -54,7 +57,7 @@ const server = http.createServer((req, res) => {
       await page.waitForTimeout(r.startsWith('mushaf') || r === 'quran' ? 900 : 450);
       if (shots) await page.screenshot({ path: path.join(OUT, `${theme}-${r.replace(/[/:]/g, '_')}.png`), fullPage: !['read/morning', 'quran', 'mushaf/1', 'mushaf/2'].includes(r) });
     }
-    if (theme === 'oasis') {
+    if (job === 'oasis') {
       // تفاعلات أساسية
       await page.goto(`${base}#/read/morning`);
       await page.waitForTimeout(300);
@@ -111,6 +114,43 @@ const server = http.createServer((req, res) => {
       const favs = () => page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem('sakina.v1')).favorites.join(); });
       const before = await favs();
       const file = { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ settings: {}, app: { welcomed: true, lastSeenVersion: VERSION, autoUpdate: false }, favorites: ['morning-2', 'morning-3'] })) };
+      // القائمة: المنتهي يُطوى، و«أنت هنا» ينتقل إلى ما بعده، وزر الإضافة إلى العبارات يعمل
+      await page.goto(`${base}#/home`);
+      await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('sakina.v1')); s.settings.readMode = 'list'; s.progress.counts = {}; localStorage.setItem('sakina.v1', JSON.stringify(s)); });
+      await page.reload();
+      await page.goto(`${base}#/read/evening`);
+      await page.waitForSelector('.d-card.here');
+      const at0 = await page.$eval('.d-card.here', (c) => c.id);
+      await page.evaluate(() => { const c = document.querySelector('.d-card.here'); for (let k = 0; k < 100 && !c.querySelector('.pill-counter').classList.contains('done'); k++) c.querySelector('.pill-counter').click(); });
+      await page.waitForTimeout(700);
+      const at1 = await page.$eval('.d-card.here', (c) => c.id);
+      if (at0 !== 'it-0' || at1 !== 'it-1') errors.push(`«أنت هنا» لم ينتقل: ${at0} ← ${at1}`);
+      if (await page.isVisible('#it-0 .dhikr')) errors.push('الذكر المنتهي لم يُطوَ');
+      await page.click('#it-0 [data-fold]');
+      if (!(await page.isVisible('#it-0 .dhikr'))) errors.push('الذكر المطوي لا يُفتح باللمس');
+      const picksBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('sakina.v1')).settings.phrases.picks.length);
+      await page.click('.d-card:not(.done) [data-act="d-phrase"]');
+      await page.waitForTimeout(500);
+      const picksAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('sakina.v1')).settings.phrases.picks.length);
+      if (picksBefore === picksAfter) errors.push('زر الإضافة إلى العبارات الدورية لا يعمل');
+      // صفحة التلاوة: خيارات الشكل من الشريط العلوي تُطبَّق وتُحفظ
+      await page.goto(`${base}#/mushaf/50`);
+      await page.waitForSelector('.ayah');
+      const mpText = await page.textContent('[data-page]');
+      await page.click('[data-act="m-look-open"]');
+      for (const [k, v] of [['paper', 'night'], ['frame', 'thin'], ['weight', '2']]) await page.click(`[data-act="m-look"][data-k="${k}"][data-v="${v}"]`);
+      await page.waitForTimeout(500); // الحفظ مؤجَّل قليلاً
+      const mpCls = await page.getAttribute('[data-page]', 'class');
+      const mpQ = await page.evaluate(() => JSON.parse(localStorage.getItem('sakina.v1')).quran);
+      if (mpCls !== 'mushaf-page paper-night frame-thin weight-2' || mpQ.paper !== 'night' || mpQ.weight !== 2) errors.push(`شكل صفحة التلاوة: ${mpCls}`);
+      if ((await page.textContent('[data-page]')) !== mpText) errors.push('تغيّر نص المصحف مع تغيير الشكل');
+      // الإعدادات: التبويب يتبدّل ويُتذكر، والرابط القديم يفتح مكانه الجديد
+      await page.goto(`${base}#/settings/bubble`);
+      if (!(await page.$('.set-tab.on[data-k="alerts"]'))) errors.push('الرابط القديم للفقاعة لا يفتح تبويب التنبيهات');
+      await page.click('.set-tab[data-k="prayer"]');
+      await page.waitForSelector('[data-act="set-city"]');
+      await page.goto(`${base}#/home`); await page.goto(`${base}#/settings`);
+      if (!(await page.$('.set-tab.on[data-k="prayer"]'))) errors.push('الإعدادات لا تتذكر آخر تبويب');
       await page.goto(`${base}#/settings/data`);
       await page.waitForTimeout(300);
       await page.setInputFiles('[data-import]', file);
@@ -171,7 +211,7 @@ const server = http.createServer((req, res) => {
       // مصمّم بطاقة المشاركة
       await page.goto(`${base}#/read/morning`);
       await page.waitForTimeout(400);
-      await page.click('[data-act="d-image"] >> nth=0');
+      await page.click('.d-card:not(.done) [data-act="d-image"] >> nth=0');
       await page.waitForTimeout(1500);
       await page.click('[data-bg="night"]');
       await page.click('[data-size="story"]');
@@ -586,7 +626,7 @@ const server = http.createServer((req, res) => {
       if (!saved || !saved.progress || !Object.keys(saved.progress.counts).length) errors.push('لم يُحفظ التقدّم في localStorage');
     }
     await ctx.close();
-  }
+  }));
   // مستخدم جديد: تظهر شاشة الترحيب دون أخطاء
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'ar', timezoneId: 'Asia/Baghdad' });

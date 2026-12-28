@@ -2,7 +2,7 @@
 import { state, save, today, doneOf, dayKey, dayRecord, setDayProvider } from './store.js';
 import { CITIES, DEFAULT_CITY } from './data/cities.js';
 import { CATEGORIES, CATEGORY_BY_ID, ITEM_BY_ID } from './data/adhkar.js';
-import { QUICK_BY_ID } from './data/quick.js';
+import { QUICK_BY_ID, quickItems } from './data/quick.js';
 import { computeTimes, PRAYERS } from './prayer.js';
 import { ymdInTz, toHijri, addDays } from './dates.js';
 import { scheduleAll, notificationsSupported, scheduleOverlays, overlaySupported, schedulePhrases, updateWidget } from './native.js';
@@ -10,6 +10,7 @@ import { phraseConfig } from './phrases.js';
 import { occurrences, routeOf } from './reminders.js';
 import { num, pagesLabel } from './text.js';
 import { todayRange } from './khatma.js';
+import { COMEBACK, lastDhikrDay } from './encourage.js';
 
 export const deviceTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
 
@@ -106,11 +107,10 @@ export function itemsOf(catId) {
   if (catId === 'favorites') {
     return state.favorites.map((id) => {
       if (id.startsWith('custom-')) { const c = state.custom.find((x) => x.id === id); return c && { ...c, cat: 'custom' }; }
-      const [cat] = id.split('-');
-      return CATEGORY_BY_ID[cat] && CATEGORY_BY_ID[cat].items.find((x) => x.id === id);
+      return ITEM_BY_ID[id];
     }).filter(Boolean);
   }
-  if (QUICK_BY_ID[catId]) return QUICK_BY_ID[catId].items.map((id) => ITEM_BY_ID[id]).filter(Boolean);
+  if (QUICK_BY_ID[catId]) return quickItems(catId);
   return CATEGORY_BY_ID[catId] ? CATEGORY_BY_ID[catId].items : [];
 }
 
@@ -149,6 +149,7 @@ export function countOnce(item, catId) {
 
 export function resetCat(catId) {
   for (const it of itemsOf(catId)) delete state.progress.counts[it.id];
+  if (state.progress.time) delete state.progress.time[catId];
   save();
 }
 
@@ -245,6 +246,15 @@ export function buildNotifications(now = new Date()) {
   for (const r of state.reminders) {
     const days = r.repeat === 'once' ? Math.min(400, Math.max(WINDOW_DAYS, daysUntil(r.date, now) + 1)) : WINDOW_DAYS;
     for (const o of occurrences(r, now, days, state.settings.hijriAdjust).filter((x) => !inQuiet(x.at))) timed.push({ title: o.title, body: o.body, at: o.at, route: routeOf(r) });
+  }
+  // عودة لطيفة بعد انقطاع: تُحسب من آخر يوم ذكر، فمن يقرأ كل يوم لا تصله أبداً
+  const last = n.comeback && lastDhikrDay();
+  if (last) {
+    const [y, m, d] = last.split('-').map(Number);
+    for (const c of COMEBACK) {
+      const at = new Date(y, m - 1, d + c.after, 17, 30);
+      if (at > now && !inQuiet(at)) timed.push({ title: c.title, body: c.body, at, route: '#/home' });
+    }
   }
   // الأقرب زمناً أولاً، والصلاة تتقدّم عند التساوي؛ وصلوات الأسبوع الأول محجوزة فلا يُسقطها الحدّ
   timed.sort((a, b) => a.at - b.at || (b.prayer ? 1 : 0) - (a.prayer ? 1 : 0));

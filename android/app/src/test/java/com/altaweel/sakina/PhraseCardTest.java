@@ -28,6 +28,24 @@ public class PhraseCardTest {
     }
 
     @Test
+    public void lateCardIsNotFollowedByAnother() {
+        long now = 1_000 * MIN;
+        assertTrue(PhraseCard.tooSoon(now - MIN, now, 15));
+        assertFalse(PhraseCard.tooSoon(now - 8 * MIN, now, 15));
+        assertFalse(PhraseCard.tooSoon(0, now, 15));
+        // تغيّرت ساعة الهاتف إلى الوراء: لا تتوقف العبارات
+        assertFalse(PhraseCard.tooSoon(now + 60 * MIN, now, 15));
+    }
+
+    @Test
+    public void positionStaysOnScreen() {
+        assertEquals(0, PhraseCard.offset(1000, 200, 0));
+        assertEquals(400, PhraseCard.offset(1000, 200, 50));
+        assertEquals(800, PhraseCard.offset(1000, 200, 140));
+        assertEquals(0, PhraseCard.offset(100, 200, 50));
+    }
+
+    @Test
     public void quietHoursMayCrossMidnight() {
         assertTrue(PhraseCard.quietAt(23 * 60, true, 22 * 60, 7 * 60));
         assertTrue(PhraseCard.quietAt(60, true, 22 * 60, 7 * 60));

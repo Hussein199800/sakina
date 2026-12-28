@@ -6,6 +6,8 @@ import { toast, renderShareCard, dhikrText, openSheet, CARD_BACKGROUNDS, DEFAULT
 import { icon } from '../icons.js';
 import { num } from '../text.js';
 import { RELEASES_URL } from '../version.js';
+import { inPhrases, togglePhrase, phraseItem } from '../phrases.js';
+import { applyPhrases } from '../services.js';
 
 const extra = new Map();
 /** نصوص عابرة (أحاديث، آيات…) للنسخ والمشاركة؛ الأقدم يُحذف بعد ٢٠٠ نص حتى لا ينمو السجل بلا حد */
@@ -102,6 +104,7 @@ export function toolsRow(attr, { fav = null, extraBtns = '' } = {}) {
     <button class="tool" data-act="d-share" ${attr} aria-label="مشاركة">${icon('share')}</button>
     <button class="tool" data-act="d-image" ${attr} aria-label="مشاركة كصورة">${icon('image')}</button>
     ${fav ? `<button class="tool ${isFav(fav) ? 'on' : ''}" data-act="d-fav" data-id="${fav}" aria-label="المفضلة" aria-pressed="${isFav(fav)}">${icon('heart')}</button>` : ''}
+    ${fav && phraseItem(fav) ? `<button class="tool ph ${inPhrases(fav) ? 'on' : ''}" data-act="d-phrase" data-id="${fav}" aria-label="العبارات الدورية" aria-pressed="${inPhrases(fav)}">${icon('phrase')}</button>` : ''}
     ${extraBtns}
   </div>`;
 }
@@ -131,5 +134,19 @@ export const actions = {
     const on = i === -1;
     document.querySelectorAll(`[data-act="d-fav"][data-id="${id}"]`).forEach((b) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     toast(on ? 'أُضيف إلى المفضلة' : 'أُزيل من المفضلة', 'heart');
+  },
+  'd-phrase': (el) => {
+    const id = el.dataset.id;
+    const r = togglePhrase(id);
+    if (r === 'last') { toast('هذه آخر عبارة. أوقف العبارات الدورية أولاً', 'info'); return; }
+    if (r === 'full') { toast(`${num(100)} عبارة على الأكثر`, 'info'); return; }
+    if (r === 'long') return;
+    save();
+    applyPhrases();
+    const on = r === 'added';
+    document.querySelectorAll(`[data-act="d-phrase"][data-id="${id}"]`).forEach((b) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    const open = { label: state.settings.phrases.on ? 'عرض' : 'تفعيل', run: () => { window.location.hash = '#/phrases'; } };
+    if (on) toast(state.settings.phrases.on ? 'أُضيف إلى العبارات الدورية' : 'أُضيف، والعبارات الدورية متوقفة', 'phrase', open);
+    else toast('أُزيل من العبارات الدورية', 'phrase');
   },
 };

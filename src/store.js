@@ -21,6 +21,7 @@ export const DEFAULTS = {
     asr: 'shafi',
     hijriAdjust: 0,
     notif: {
+      comeback: true, // إشعار لطيف بعد انقطاع
       morning: { on: false, time: '06:30' },
       evening: { on: false, time: '17:00' },
       sleep: { on: false, time: '22:30' },
@@ -31,7 +32,7 @@ export const DEFAULTS = {
     // اتباع وضع الهاتف: الواحة الهادئة نهاراً والسكينة الليلية في الوضع الداكن
     followSystem: false,
     // العبارات الدورية فوق التطبيقات: متوقفة افتراضياً (picks معرّفات من المكتبة، own من كتابة المستخدم)
-    phrases: { on: false, every: 60, picks: ['salawat-1', 'tasbihw-0', 'tasbihw-1', 'istighfar-0', 'takbir-2'], own: [], quiet: { on: true, from: '22:00', to: '07:00' }, color: 'emerald', side: 150, pos: 'top' },
+    phrases: { on: false, every: 60, picks: ['salawat-1', 'tasbihw-0', 'tasbihw-1', 'istighfar-0', 'takbir-2'], own: [], quiet: { on: true, from: '22:00', to: '07:00' }, color: 'emerald', side: 150, shape: 'square', alpha: 100, pace: 100, x: 50, y: 6 },
     // خط الواجهة وخط النصوص وحجم خط التطبيق كله
     uiFont: 'plex',
     textFont: 'amiri',
@@ -43,7 +44,7 @@ export const DEFAULTS = {
     // تخصيص الرئيسية: ترتيب البطاقات والمخفي منها والاختصارات
     home: null,
   },
-  quran: { lastPage: 0, fontSize: 27, bookmarks: [] },
+  quran: { lastPage: 0, fontSize: 27, bookmarks: [], paper: 'auto', frame: 'gold', weight: 1, leading: 225 },
   // الختمة: page = الصفحة التالية للقراءة، log = الصفحات المقروءة لكل يوم
   khatma: null,
   khatmaDone: 0,
@@ -61,6 +62,7 @@ export const DEFAULTS = {
   custom: [],
   // «وردي الخاص»: أذكار يختارها المستخدم من المكتبة بعدد يحدده [{id, n}]
   mywird: [],
+  quick: {}, // اختيار المستخدم للأوراد المختصرة: {qmorning: [معرّفات]}
   tasbih: { selected: 'subhan', target: 33, count: 0, rounds: 0, total: 0 },
   history: {},
 };
@@ -141,6 +143,8 @@ export function sanitize(st) {
   const ap = st.app;
   ap.lastSeenVersion = str(ap.lastSeenVersion, 20);
   for (const key of ['welcomed', 'autoUpdate']) ap[key] = !!ap[key];
+  ap.setTab = oneOf(ap.setTab, ['look', 'read', 'prayer', 'alerts', 'data', 'app'], 'look');
+  ap.backSeen = DATE.test(ap.backSeen) ? ap.backSeen : '';
   ap.overlayPending = oneOf(ap.overlayPending, ['bubble', 'phrases'], ap.overlayPending === true ? 'bubble' : '');
   ap.lastSchedule = isObj(ap.lastSchedule) && Number.isFinite(ap.lastSchedule.at) ? { at: ap.lastSchedule.at, ok: !!ap.lastSchedule.ok, count: clampNum(ap.lastSchedule.count, 0, 1000, 0) } : null;
   ap.lastScheduleOk = Number.isFinite(ap.lastScheduleOk) ? ap.lastScheduleOk : 0;
@@ -170,6 +174,7 @@ export function sanitize(st) {
     if (!TIME.test(s.notif[k].time)) s.notif[k].time = d.settings.notif[k].time;
   }
   s.notif.prayers = !!s.notif.prayers;
+  s.notif.comeback = s.notif.comeback !== false;
   s.overlay = !!s.overlay;
   s.snooze = Array.isArray(s.snooze) ? [...new Set(s.snooze.map((m) => Math.round(+m)).filter((m) => m >= 1 && m <= 720))].sort((a, b) => a - b).slice(0, 6) : [];
   if (!s.snooze.length) s.snooze = d.settings.snooze.slice();
@@ -180,13 +185,18 @@ export function sanitize(st) {
   s.phrases = {
     on: !!ph.on,
     every: oneOf(+ph.every, [5, 10, 15, 20, 30, 40, 45, 60, 90, 120, 180, 240], 60),
-    picks: Array.isArray(ph.picks) ? ph.picks.filter((x, i, a) => safeId(x) && a.indexOf(x) === i).slice(0, 60) : dp.picks.slice(),
+    picks: Array.isArray(ph.picks) ? ph.picks.filter((x, i, a) => safeId(x) && a.indexOf(x) === i).slice(0, 100) : dp.picks.slice(),
     own: Array.isArray(ph.own) ? uniqBy(ph.own.filter((o) => isObj(o) && safeId(o.id) && typeof o.t === 'string' && o.t.trim()), (o) => o.id).slice(0, 30).map((o) => ({ id: o.id, t: o.t.trim().slice(0, 140) })) : [],
     quiet: isObj(ph.quiet) ? { on: !!ph.quiet.on, from: TIME.test(ph.quiet.from) ? ph.quiet.from : dp.quiet.from, to: TIME.test(ph.quiet.to) ? ph.quiet.to : dp.quiet.to } : { ...dp.quiet },
     color: oneOf(ph.color, ['emerald', 'night', 'lavender', 'sand', 'paper', 'sky'], 'emerald'),
     // حتى ١٫٥٫٢ كانت ثلاثة أحجام ثابتة
     side: Math.round(clampNum(ph.side, 120, 240, { s: 130, m: 150, l: 190 }[ph.size] || 150) / 10) * 10,
-    pos: oneOf(ph.pos, ['top', 'center', 'bottom'], 'top'),
+    shape: oneOf(ph.shape, ['square', 'wide', 'pill', 'circle'], 'square'),
+    alpha: Math.round(clampNum(ph.alpha, 50, 100, 100)),
+    pace: Math.round(clampNum(ph.pace, 60, 200, 100)),
+    // الموضع نسبة من المساحة الحرة حول البطاقة. حتى ١٫٥٫٢ كان: أعلى أو وسط أو أسفل
+    x: Math.round(clampNum(ph.x, 0, 100, 50)),
+    y: Math.round(clampNum(ph.y, 0, 100, { top: 6, center: 50, bottom: 94 }[ph.pos] || 6)),
   };
   if (s.home !== null && !(isObj(s.home) && Array.isArray(s.home.order) && Array.isArray(s.home.hidden) && Array.isArray(s.home.shortcuts))) s.home = null;
   else if (s.home) for (const k of ['order', 'hidden', 'shortcuts']) s.home[k] = s.home[k].filter((x) => typeof x === 'string');
@@ -204,6 +214,9 @@ export function sanitize(st) {
   st.cardDesigns = Array.isArray(st.cardDesigns) ? uniqBy(st.cardDesigns.filter((d) => isObj(d) && safeId(d.id) && isObj(d.spec)), (d) => d.id).slice(0, 30).map((d) => ({ id: d.id, at: Number.isFinite(d.at) ? d.at : 0, title: str(d.title, 140), spec: d.spec })) : [];
   // سجل الزكاة والصدقات (الحسابات والمستحقون والتسليم)
   if (st.zakatBook !== undefined && st.zakatBook !== null) st.zakatBook = sanitizeBook(st.zakatBook);
+  const quick = {};
+  if (isObj(st.quick)) for (const k of Object.keys(st.quick)) { const l = st.quick[k]; if (/^q[a-z]+$/.test(k) && Array.isArray(l) && l.some(safeId)) quick[k] = l.filter((x, i) => safeId(x) && l.indexOf(x) === i).slice(0, 60); }
+  st.quick = quick;
   if (st.mywird !== undefined && !Array.isArray(st.mywird)) st.mywird = [];
   if (Array.isArray(st.mywird)) st.mywird = uniqBy(st.mywird.filter((w) => isObj(w) && safeId(w.id)), (w) => w.id).map((w) => ({ id: w.id, n: Math.round(clampNum(w.n, 1, 10000, 1)) }));
   for (const k of ['favorites', 'custom', 'reminders']) if (!Array.isArray(st[k])) st[k] = [];
@@ -228,6 +241,9 @@ export function sanitize(st) {
   }));
   if (!isObj(st.progress) || !isObj(st.progress.counts)) st.progress = { date: '', counts: {}, max: {}, at: 0 };
   const pg = st.progress;
+  const time = {};
+  if (isObj(pg.time)) for (const k of Object.keys(pg.time)) if (safeId(k) && pg.time[k] > 0) time[k] = Math.round(clampNum(pg.time[k], 0, 864e5, 0));
+  pg.time = time;
   if (!isObj(pg.max)) pg.max = {};
   pg.date = DATE.test(pg.date) ? pg.date : '';
   pg.at = Number.isFinite(pg.at) ? pg.at : 0;
@@ -248,6 +264,10 @@ export function sanitize(st) {
   const q = st.quran;
   q.lastPage = Math.round(clampNum(q.lastPage, 0, 604, 0));
   q.fontSize = clampNum(q.fontSize, 20, 44, d.quran.fontSize);
+  q.paper = oneOf(q.paper, ['auto', 'cream', 'white', 'green', 'night'], 'auto');
+  q.frame = oneOf(q.frame, ['gold', 'thin', 'none'], 'gold');
+  q.weight = oneOf(q.weight, [0, 1, 2], 1);
+  q.leading = Math.round(clampNum(q.leading, 195, 300, 225));
   q.bookmarks = Array.isArray(q.bookmarks) ? q.bookmarks.filter((i) => Number.isInteger(i) && i >= 0 && i < 6236) : [];
   const k = st.khatma;
   if (k !== undefined && k !== null && !(isObj(k) && Number.isInteger(k.page) && k.page >= 1 && k.page <= 604 && Number.isFinite(k.perDay) && k.perDay >= 1)) st.khatma = null;
@@ -273,6 +293,7 @@ export function removeCustom(id) {
   state.custom = state.custom.filter((c) => c.id !== id);
   state.favorites = state.favorites.filter((x) => x !== id);
   if (Array.isArray(state.mywird)) state.mywird = state.mywird.filter((w) => w.id !== id);
+  state.settings.phrases.picks = state.settings.phrases.picks.filter((x) => x !== id);
   delete state.progress.counts[id];
   save();
 }

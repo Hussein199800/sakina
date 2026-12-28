@@ -1,5 +1,5 @@
 // التبويب الأول: الرئيسية (السكينة)
-import { state, save, today, doneOf } from '../store.js';
+import { state, save, today, doneOf, dayKey } from '../store.js';
 import { icon } from '../icons.js';
 import { num, esc, plural } from '../text.js';
 import { HIJRI_MONTHS, GREG_MONTHS, WEEKDAYS, WEEKDAY_LETTERS } from '../dates.js';
@@ -16,6 +16,8 @@ import { todayRange, readToday, progress as khatmaProgress } from '../khatma.js'
 import { suraOf, suraName } from '../quran.js';
 import { dueList } from '../hifz.js';
 import { PAGES } from '../data/quran-meta.js';
+import { QUICK_BY_ID } from '../data/quick.js';
+import { welcomeBack } from '../encourage.js';
 import { fmtDistance } from './mosques.js';
 
 function mosqueTile() {
@@ -66,6 +68,15 @@ function sky(period) {
 }
 
 /** بطاقة «الآن»: ورد واحد فقط، ما بدأته أو المناسب لهذا الوقت، ومعها مراجعة الحفظ المستحقة */
+function backCard() {
+  const w = welcomeBack();
+  if (!w) return '';
+  const id = `q${currentWird().id}`;
+  return `<section class="card back-card"><span class="cat-ic tone-amber">${icon('leaf')}</span><div><b>${w[0]}</b><p>${w[1]}</p>
+      <button class="btn btn-soft" data-act="go" data-to="#/read/${QUICK_BY_ID[id] ? id : currentWird().id}">ابدأ بورد مختصر</button></div>
+      <button class="icon-btn sm" data-act="back-hide" aria-label="إغلاق">${icon('x')}</button></section>`;
+}
+
 function nowCard() {
   const { id, resumed } = currentWird();
   const cat = CATEGORY_BY_ID[id];
@@ -221,6 +232,7 @@ export function render() {
         <p class="greet-sub">${greet.sub}</p>
         <p class="greet-greg">${num(g.d)} ${GREG_MONTHS[g.m - 1]} ${num(g.y)} م</p>
       </div>
+      ${backCard()}
       ${nowCard()}
     </section>
     <div class="home-body">
@@ -243,6 +255,7 @@ export function mount(el) {
 export function unmount() { clearInterval(timer); }
 
 export const actions = {
+  'back-hide': () => { state.app.backSeen = dayKey(); save(); refresh(); },
   mood: (el) => { window.location.hash = `#/feel/${el.dataset.id}`; },
   'theme-cycle': () => {
     const keys = Object.keys(THEMES);

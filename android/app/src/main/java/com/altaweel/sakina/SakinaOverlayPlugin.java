@@ -53,7 +53,7 @@ public class SakinaOverlayPlugin extends Plugin {
         call.resolve(r);
     }
 
-    /** إعداد العبارات الدورية: {on, every, list:[{t, s}], quiet, bg, ink, accent, sp, side, pos} */
+    /** إعداد العبارات الدورية: {on, every, list:[{t, s, ms, w}], quiet, bg, ink, accent, sp, side, shape, alpha, x, y} */
     @PluginMethod
     public void phrases(PluginCall call) {
         PhraseCard.configure(getContext(), call.getData());

@@ -83,7 +83,7 @@ test('سلامة البيانات: تصحيح القيم التالفة دون �
   bad.settings.notif.morning = { on: 1, time: '25:99' };
   bad.favorites = 'نص';
   bad.custom = [{ id: 'c1', t: 'دعائي', n: 0 }, { t: 'بلا معرّف' }];
-  bad.quran = { lastPage: 900, fontSize: 1, bookmarks: [3, 'x', 7000] };
+  bad.quran = { lastPage: 900, fontSize: 1, bookmarks: [3, 'x', 7000], paper: 'x', frame: 5, weight: 9, leading: 9999 };
   bad.khatma = { page: 0, perDay: 5 };
   bad.reminders = [{ id: 'r', kind: 'custom', time: '7:5', days: [1, 9, 'x'] }];
   const s = sanitize(bad);
@@ -94,7 +94,7 @@ test('سلامة البيانات: تصحيح القيم التالفة دون �
   assert.deepEqual(s.settings.notif.morning, { on: true, time: '06:30' });
   assert.deepEqual(s.favorites, []);
   assert.deepEqual(s.custom, [{ id: 'c1', t: 'دعائي', n: 1 }]);
-  assert.deepEqual(s.quran, { lastPage: 604, fontSize: 20, bookmarks: [3] });
+  assert.deepEqual(s.quran, { lastPage: 604, fontSize: 20, bookmarks: [3], paper: 'auto', frame: 'gold', weight: 1, leading: 300 });
   assert.equal(s.khatma, null);
   assert.deepEqual(s.reminders[0].days, [1]);
   assert.equal(s.reminders[0].time, '20:00');
@@ -821,6 +821,27 @@ test('المختارات: أذكار موجودة بعددها الأصلي، و
   reset();
 });
 
+test('الأوراد المختصرة: لكل ورد فيه ستة أذكار فأكثر، وتخصيصها من الورد نفسه، والعدد الوارد فقط', async () => {
+  const { QUICK, QUICK_OF, quickPool, quickItems, toggleQuick, resetQuick } = await import('../src/data/quick.js');
+  const { CATEGORIES, ITEM_BY_ID } = await import('../src/data/adhkar.js');
+  const awrad = ['istighfar', 'takbir', 'tasbihw', 'salawat'];
+  for (const c of CATEGORIES) if (awrad.indexOf(c.id) === -1) assert.equal(!!QUICK_OF[c.id], c.items.length >= 6, c.id);
+  for (const q of QUICK) assert.ok(q.items.length < quickPool(q.id).length, q.id);
+  const ids = (id) => quickItems(id).map((x) => x.id);
+  const full = () => ['prayer-3', 'prayer-4', 'prayer-5'].filter((x) => ids('qprayer').includes(x)).length;
+  const ten = () => ['prayer-t0', 'prayer-t1', 'prayer-t2'].filter((x) => ids('qprayer').includes(x)).length;
+  assert.deepEqual([full(), ten()], [0, 3]);
+  assert.ok(ITEM_BY_ID['prayer-t0'].n === 10 && /حسن صحيح/.test(ITEM_BY_ID['prayer-t0'].s));
+  toggleQuick('qprayer', 'prayer-3');
+  assert.deepEqual([full(), ten()], [1, 0], 'صيغة واحدة فقط');
+  assert.deepEqual(sanitize(JSON.parse(JSON.stringify(state))).quick, state.quick, 'يُحفظ الاختيار');
+  for (const x of ids('qprayer').slice(1)) toggleQuick('qprayer', x);
+  assert.equal(toggleQuick('qprayer', ids('qprayer')[0]), false, 'لا يفرغ الورد');
+  resetQuick('qprayer');
+  assert.deepEqual(ids('qprayer'), QUICK_OF.prayer.items);
+  assert.deepEqual(sanitize({ ...structuredClone(DEFAULTS), quick: { qmorning: ['<x>'], bad: ['a'], qrain: 5 } }).quick, {});
+});
+
 test('إعادة القراءة بعد التصفير لا تضاعف الإحصاء', async () => {
   const { resetCat, dayRec } = await import('../src/services.js');
   reset();
@@ -922,6 +943,20 @@ test('العبارات الدورية: متوقفة افتراضياً، ونص�
   assert.equal(up({ side: 9999 }).side, 240);
   for (const m of EVERY) { assert.equal(1440 % m, 0); assert.equal(up({ every: m }).every, m); assert.ok(everyLabel(m)); }
   assert.equal(phraseConfig({ ...p, side: 120 }).side, 120);
+  assert.deepEqual(['top', 'center', 'bottom'].map((pos) => up({ pos }).y), [6, 50, 94], 'المواضع القديمة تنتقل');
+  assert.deepEqual([up({ shape: 'x' }).shape, up({ alpha: 5 }).alpha, up({ x: 900 }).x], ['square', 50, 100]);
+  // المدة تتبع طول النص، ولا تقل عن ٥ ثوانٍ بالوتيرة المعتادة
+  const { secondsOf, phraseItem, togglePhrase, fits } = await import('../src/phrases.js');
+  assert.equal(secondsOf('سبحان الله'), 5);
+  assert.ok(secondsOf(ITEM_BY_ID['morning-6'].t) >= 15);
+  assert.ok(phraseConfig(p).list.every((x) => x.ms >= 3000 && x.w >= 120));
+  // كل ذكر تتسع له البطاقة يمكن إضافته، وما لا تتسع له يُرفض
+  for (const it of Object.values(ITEM_BY_ID)) assert.equal(!!phraseItem(it.id), fits(it.t), it.id);
+  const keepPicks = state.settings.phrases.picks.slice();
+  assert.equal(togglePhrase('morning-5'), 'added');
+  assert.equal(togglePhrase('morning-5'), 'removed');
+  assert.equal(togglePhrase('evening-1'), 'long');
+  assert.deepEqual(state.settings.phrases.picks, keepPicks);
   assert.equal(s.settings.phrases.color, 'emerald');
   assert.equal(s.settings.phrases.own.length, 0);
   assert.equal(s.settings.phrases.quiet.from, '22:00');

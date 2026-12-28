@@ -20,6 +20,8 @@ public class OverlayReceiver extends BroadcastReceiver {
                 intent.getStringExtra(OverlayScheduler.EXTRA_ROUTE));
         } else if (PhraseCard.ACTION_PHRASE.equals(action)) {
             PhraseCard.onAlarm(context, intent.getLongExtra(PhraseCard.EXTRA_AT, 0));
+        } else if (PhraseCard.ACTION_WAIT.equals(action)) {
+            PhraseCard.checkWaiting(context);
         } else if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
             || Intent.ACTION_TIME_CHANGED.equals(action) || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
             OverlayScheduler.restore(context);
