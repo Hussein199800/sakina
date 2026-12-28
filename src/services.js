@@ -1,7 +1,7 @@
 // منطق التطبيق المشترك: الموقع والمواقيت، الفترة الزمنية، التقدّم والعادات، جدولة التنبيهات
 import { state, save, today, doneOf, dayKey, dayRecord, setDayProvider } from './store.js';
 import { CITIES, DEFAULT_CITY } from './data/cities.js';
-import { CATEGORY_BY_ID, ITEM_BY_ID } from './data/adhkar.js';
+import { CATEGORIES, CATEGORY_BY_ID, ITEM_BY_ID } from './data/adhkar.js';
 import { QUICK_BY_ID } from './data/quick.js';
 import { computeTimes, PRAYERS } from './prayer.js';
 import { ymdInTz, toHijri, addDays } from './dates.js';
@@ -72,6 +72,20 @@ export function suggestedWird(now = new Date()) {
   if (!t.fajr || !t.dhuhr || !t.asr || !t.isha) return 'morning';
   const last = ['isha', 'maghrib', 'asr', 'dhuhr', 'fajr'].find((k) => t[k] && now >= t[k]);
   return last ? wirdAfter(last, today())[0] : 'sleep';
+}
+
+const RESUME_MS = 2 * 3600000;
+const RESUMABLE = CATEGORIES.filter((c) => c.group === 'daily' || c.group === 'wird').map((c) => c.id);
+/** بطاقة «الآن» في الرئيسية: وردٌ بدأته قبل قليل ولم تتمّه أولاً، وإلا فالمقترح لهذا الوقت */
+export function currentWird(now = new Date()) {
+  const wird = suggestedWird(now);
+  const open = (id) => { const p = catProgress(id); return p > 0 && p < 1; };
+  if (!open(wird) && now - state.progress.at < RESUME_MS) {
+    // أذكار مشتركة بين وردين: الأكثر تقدّماً هو الذي بدأه المستخدم
+    const started = RESUMABLE.filter(open).sort((a, b) => catProgress(b) - catProgress(a))[0];
+    if (started) return { id: started, resumed: true };
+  }
+  return { id: wird, resumed: open(wird) };
 }
 
 // الورد المناسب بعد كل صلاة: الصباح حتى العصر، والمساء حتى العشاء، ثم النوم (القاعدة نفسها في التطبيق والويدجت)

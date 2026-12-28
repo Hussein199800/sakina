@@ -335,7 +335,52 @@ export function replaceAll(data) {
   flush();
 }
 
+/** ملخص محتوى نسخة قبل استيرادها، بعد التحقق نفسه؛ يرمي خطأً إن لم تكن نسخة من سكينة ولا يمسّ الحالة */
+export function previewBackup(data) {
+  if (!plain(data) || !plain(data.settings)) throw new Error('invalid-backup');
+  return backupSummary(sanitize(merge(DEFAULTS, data)));
+}
+export const backupSummary = (s = state) => [
+  ['سجل الأيام', Object.keys(s.history).length],
+  ['تسبيحات المسبحة', s.tasbih.total],
+  ['المفضلة', s.favorites.length],
+  ['أذكاري الخاصة', s.custom.length],
+  ['وردي الخاص', s.mywird.length],
+  ['دعواتي', s.loved.length],
+  ['علامات المصحف', s.quran.bookmarks.length],
+  ['صفحات الختمة الحالية', s.khatma ? Object.keys(s.khatma.log).reduce((n, d) => n + s.khatma.log[d], 0) : 0],
+  ['مقاطع الحفظ', s.hifz.length],
+  ['تذكيرات خاصة', s.reminders.length],
+  ['مستحقو الزكاة', s.zakatBook ? s.zakatBook.people.length : 0],
+];
+
+// نسخة التراجع: بياناتك كما كانت قبل آخر استيراد، على الجهاز فقط، حتى تتراجع أو تستورد مجدداً أو تحذف كل البيانات
+const UNDO_KEY = `${KEY}.before-import`;
+const readUndo = () => { try { const u = JSON.parse(localStorage.getItem(UNDO_KEY)); return plain(u) && plain(u.data) && plain(u.data.settings) ? u : null; } catch (e) { return null; } };
+/** وقت آخر استيراد يمكن التراجع عنه، أو صفر */
+export const importUndoAt = () => { const u = readUndo(); return u && Number.isFinite(u.at) ? u.at : 0; };
+/** يستورد بعد حفظ نسخة التراجع. يعيد false دون تغيير شيء إن تعذّر حفظها ولم يُقبل المتابعة بدونها */
+export function importBackup(data, withoutUndo = false) {
+  previewBackup(data);
+  let old = null;
+  try { old = localStorage.getItem(UNDO_KEY); localStorage.setItem(UNDO_KEY, `{"at":${Date.now()},"data":${serialize()}}`); } catch (e) {
+    if (!withoutUndo) return false;
+    // نسخة تراجع أقدم لا تخص هذا الاستيراد: إبقاؤها يعيد بيانات غير المقصودة
+    if (old) { try { localStorage.removeItem(UNDO_KEY); } catch (err) { /* تجاهل */ } }
+  }
+  replaceAll(data);
+  return true;
+}
+export function undoImport() {
+  const u = readUndo();
+  if (!u) return false;
+  replaceAll(u.data);
+  try { localStorage.removeItem(UNDO_KEY); } catch (e) { /* تجاهل */ }
+  return true;
+}
+
 export function clearAll() {
-  try { localStorage.removeItem(KEY); } catch (e) { /* تجاهل */ }
+  // «حذف كل البيانات» يشمل نسخة التراجع والنسخة التالفة المحفوظة جانباً
+  try { [KEY, UNDO_KEY, `${KEY}.corrupt`].forEach((k) => localStorage.removeItem(k)); } catch (e) { /* تجاهل */ }
   replaceAll({ settings: {} });
 }

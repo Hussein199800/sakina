@@ -1,19 +1,20 @@
 // التبويب الأول: الرئيسية (السكينة)
-import { state, save, today } from '../store.js';
+import { state, save, today, doneOf } from '../store.js';
 import { icon } from '../icons.js';
-import { num, esc } from '../text.js';
+import { num, esc, plural } from '../text.js';
 import { HIJRI_MONTHS, GREG_MONTHS, WEEKDAYS, WEEKDAY_LETTERS } from '../dates.js';
 import { PRAYERS, METHODS } from '../prayer.js';
 import { CATEGORY_BY_ID } from '../data/adhkar.js';
 import { FEELINGS, DAILY_AYAT, DAILY_AHADITH, TASBIHAT } from '../data/spirit.js';
 import { NAMES } from '../data/names.js';
 import { homeLayout, visibleCards, SHORTCUTS } from '../home-layout.js';
-import { location, localToday, hijriOf, nextPrayer, dayPeriod, GREETINGS, suggestedWird, catProgress, lastWeek, streak, methodKey } from '../services.js';
+import { location, localToday, hijriOf, nextPrayer, dayPeriod, GREETINGS, currentWird, catProgress, itemsOf, lastWeek, streak, methodKey } from '../services.js';
 import { fmtTime, fmtCountdown, ring, bar, pct, daily, refresh } from './common.js';
 import { toast, THEMES, activeTheme, dhikrText } from '../ui.js';
 import { registerText, toolsRow } from './dhikr.js';
 import { todayRange, readToday, progress as khatmaProgress } from '../khatma.js';
 import { suraOf, suraName } from '../quran.js';
+import { dueList } from '../hifz.js';
 import { PAGES } from '../data/quran-meta.js';
 import { fmtDistance } from './mosques.js';
 
@@ -64,6 +65,28 @@ function sky(period) {
   return `<div class="sky-deco">${stars}<span class="orb"></span><span class="haze"></span></div>`;
 }
 
+/** بطاقة «الآن»: ورد واحد فقط، ما بدأته أو المناسب لهذا الوقت، ومعها مراجعة الحفظ المستحقة */
+function nowCard() {
+  const { id, resumed } = currentWird();
+  const cat = CATEGORY_BY_ID[id];
+  const items = itemsOf(id);
+  const done = items.filter((it) => doneOf(it.id) >= it.n).length;
+  const p = catProgress(id);
+  const full = p >= 1;
+  const due = dueList().length;
+  return `<div class="now">
+      <button class="now-main" data-act="go" data-to="#/read/${id}">
+        <span class="now-ring">${ring(p, 60, 5)}${icon(full ? 'check' : cat.icon)}</span>
+        <span class="now-txt"><small>${full ? 'أتممته اليوم' : resumed ? 'تابع ما بدأته' : 'الأنسب لك الآن'}</small><b>${cat.title}</b>
+          <small>${full ? 'تقبّل الله منك' : p > 0 ? `${num(done)} من ${num(items.length)} مكتمل` : cat.sub}</small></span>
+        <span class="now-go">${full ? 'عرض' : p > 0 ? 'تابع' : 'ابدأ'}</span>
+      </button>
+      ${due ? `<button class="now-row" data-act="go" data-to="#/hifz">${icon('refresh')}<span>مراجعة الحفظ</span><b>${plural(due, ['مقطع واحد', 'مقطعان', 'مقاطع', 'مقطعاً'])}</b>${icon('chevron')}</button>` : ''}
+    </div>`;
+}
+
+const wirdDone = (to) => { const m = /^#\/read\/(\w+)$/.exec(to); return !!m && catProgress(m[1]) >= 1; };
+
 function prayerCard() {
   const loc = location();
   const np = nextPrayer();
@@ -74,7 +97,7 @@ function prayerCard() {
   return `<section class="card prayer-card">
     <div class="pc-head">
       <h2>مواقيت الصلاة</h2>
-      <button class="chip chip-outline" data-act="go" data-to="#/settings">${icon('pin')}<span>${esc(loc.name)}</span></button>
+      <button class="chip chip-outline" data-act="go" data-to="#/settings/prayer">${icon('pin')}<span>${esc(loc.name)}</span></button>
     </div>
     <div class="pc-grid">${PRAYERS.map((p) => `
       <div class="pc-cell ${p.key === nextKey || (np.tomorrow && p.key === np.key) ? 'next' : ''} ${p.key === 'sunrise' ? 'sunrise' : ''}">
@@ -107,7 +130,7 @@ function shortcutsCard() {
   const list = ids.map((id) => SHORTCUTS.find((x) => x.id === id)).filter(Boolean);
   return `<section class="block">
     <div class="block-head"><h2>اختصاراتي</h2><button class="link-btn" data-act="go" data-to="#/customize">تعديل ${icon('chevron')}</button></div>
-    ${list.length ? `<div class="sc-grid">${list.map((x) => `<button class="sc tone-${x.tone}" data-act="go" data-to="${x.to}"><span class="cat-ic">${icon(x.icon)}</span><b>${x.label}</b></button>`).join('')}</div>`
+    ${list.length ? `<div class="sc-grid">${list.map((x) => `<button class="sc tone-${x.tone}" data-act="go" data-to="${x.to}"><span class="cat-ic">${icon(x.icon)}${wirdDone(x.to) ? `<i class="sc-done" role="img" aria-label="مكتمل اليوم">${icon('check')}</i>` : ''}</span><b>${x.label}</b></button>`).join('')}</div>`
     : `<button class="btn btn-soft wide" data-act="go" data-to="#/customize">${icon('plus')} أضف اختصارات</button>`}
   </section>`;
 }
@@ -117,23 +140,6 @@ const CARDS = {
   prayer: () => ({ html: prayerCard() }),
   shortcuts: () => ({ html: shortcutsCard() }),
   feelings: () => ({ html: feelingsCard() }),
-  wird: () => {
-    const wird = suggestedWird();
-    const cat = CATEGORY_BY_ID[wird];
-    const prog = catProgress(wird);
-    return { tile: true, html: `<button class="tile tile-wird span2" data-act="go" data-to="#/read/${wird}">
-      <div class="tw-main">
-        <span class="eyebrow">${icon('sparkle')} وردك الآن</span>
-        <h3>${cat.title}</h3>
-        <p>${prog >= 1 ? 'أتممته اليوم، تقبّل الله منك' : prog > 0 ? 'تابع من حيث توقفت' : cat.sub}</p>
-        <div class="tw-bars">
-          <span><small>الصباح</small>${bar(catProgress('morning'))}</span>
-          <span><small>المساء</small>${bar(catProgress('evening'))}</span>
-        </div>
-      </div>
-      <div class="tw-ring">${ring(prog, 92, 7)}<b>${pct(prog)}</b></div>
-    </button>` };
-  },
   quran: () => ({ tile: true, html: quranTile() }),
   ayah: () => {
     const [ayah, ayahRef] = daily(DAILY_AYAT);
@@ -201,13 +207,13 @@ export function render() {
   const g = localToday();
   const hj = hijriOf(g);
   const greet = GREETINGS[period];
-  const wird = suggestedWird();
   const theme = THEMES[activeTheme()];
   return `<section class="sky sky-${period}">
       ${sky(period)}
       <div class="sky-top">
         <span class="brand">${icon('sparkle')} سكينة</span>
-        <button class="icon-glass" data-act="theme-cycle" aria-label="تغيير الثيم: ${theme.name}">${icon(theme.dark ? 'sun' : 'moon')}</button>
+        <span class="sky-acts"><button class="icon-glass" data-act="go" data-to="#/search" aria-label="البحث في سكينة">${icon('search')}</button>
+        <button class="icon-glass" data-act="theme-cycle" aria-label="تغيير الثيم: ${theme.name}">${icon(theme.dark ? 'sun' : 'moon')}</button></span>
       </div>
       <div class="greet">
         <p class="greet-date">${WEEKDAYS[g.wd]} · ${num(hj.d)} ${HIJRI_MONTHS[hj.m - 1]} ${num(hj.y)} هـ</p>
@@ -215,11 +221,7 @@ export function render() {
         <p class="greet-sub">${greet.sub}</p>
         <p class="greet-greg">${num(g.d)} ${GREG_MONTHS[g.m - 1]} ${num(g.y)} م</p>
       </div>
-      <button class="suggest" data-act="go" data-to="#/read/${wird}">
-        <span class="suggest-ic">${icon(CATEGORY_BY_ID[wird].icon)}</span>
-        <span class="suggest-txt"><small>الأنسب لك الآن</small><b>${CATEGORY_BY_ID[wird].title}</b></span>
-        <span class="suggest-go">${icon('chevron')}</span>
-      </button>
+      ${nowCard()}
     </section>
     <div class="home-body">
       ${cardsHtml()}

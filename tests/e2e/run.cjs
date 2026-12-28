@@ -47,7 +47,7 @@ const server = http.createServer((req, res) => {
     // أخطاء تحميل الشبكة متوقعة في اختبار انقطاع خدمة الخرائط، ولها فحص خاص
     page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`${theme}: ${m.text()}`); });
     const routes = theme === 'oasis'
-      ? ['home', 'quran', 'mushaf/1', 'mushaf/50', 'library', 'read/morning', 'read/evening:3', 'tasbih', 'more', 'journal', 'reminders', 'settings', 'qibla', 'names', 'whatsnew', 'read/favorites', 'read/custom', 'read/salawat', 'read/hamd', 'zakat', 'group', 'mosques', 'suras', 'suras/112', 'read/anger', 'read/distress', 'library/awrad', 'library/feel', 'feel/angry', 'feel/sick', 'qiyam', 'customize', 'mywird', 'about', 'read/istighfar', 'read/mywird', 'library/loved', 'loved', 'card/new', 'zakat/people', 'zakat/log', 'hadith/nawawi', 'hadith/riyad', 'prophets', 'hajj/umrah', 'hajj/hajj']
+      ? ['home', 'quran', 'mushaf/1', 'mushaf/50', 'library', 'read/morning', 'read/evening:3', 'tasbih', 'more', 'journal', 'reminders', 'settings', 'settings/look', 'settings/read', 'settings/data', 'search', 'qibla', 'names', 'whatsnew', 'read/favorites', 'read/custom', 'read/salawat', 'read/hamd', 'zakat', 'group', 'mosques', 'suras', 'suras/112', 'read/anger', 'read/distress', 'library/awrad', 'library/feel', 'feel/angry', 'feel/sick', 'qiyam', 'customize', 'mywird', 'about', 'read/istighfar', 'read/mywird', 'library/loved', 'loved', 'card/new', 'zakat/people', 'zakat/log', 'hadith/nawawi', 'hadith/riyad', 'prophets', 'hajj/umrah', 'hajj/hajj']
       : ['home', 'quran', 'mushaf/2', 'read/morning', 'more', 'suras/96'];
     for (const r of routes) {
       await page.goto(`${base}#/${r}`);
@@ -69,6 +69,69 @@ const server = http.createServer((req, res) => {
       for (let i = 0; i < 5; i++) await page.click('[data-tb-tap]');
       const c = await page.textContent('[data-tb-count]');
       if (c.trim() !== '٥') errors.push(`المسبحة لم تعدّ: ${c}`);
+      // ١٫٦: التراجع عن ضغطة، والهدف الأكبر يُبقي العدّ، وتغيير التسبيحة يسأل أولاً
+      const cnt = async () => (await page.textContent('[data-tb-count]')).trim();
+      await page.click('[data-act="tb-undo"]');
+      if ((await cnt()) !== '٤' || (await page.textContent('[data-tb-today]')).trim() !== '٤') errors.push(`التراجع في المسبحة: ${await cnt()}`);
+      await page.click('[data-act="tb-target"][data-t="100"]');
+      if ((await cnt()) !== '٤') errors.push('تغيير الهدف إلى أكبر صفّر العدّ');
+      await page.click('[data-act="tb-pick"]');
+      await page.waitForTimeout(400);
+      await page.click('.pick:not(.on)');
+      await page.waitForTimeout(400);
+      await page.click('.sheet-wrap:last-child .btn-ghost');
+      await page.waitForTimeout(400);
+      if ((await cnt()) !== '٤') errors.push('إلغاء تغيير التسبيحة لم يُبقِ العدّ');
+      await page.click('.pick:not(.on)');
+      await page.waitForTimeout(400);
+      await page.click('.sheet-wrap:last-child [data-ok]');
+      await page.waitForTimeout(500);
+      if ((await cnt()) !== '٠' || await page.$('.sheet-wrap')) errors.push('تغيير التسبيحة المؤكد لم يبدأ من الصفر');
+      // البحث الموحّد: كل قسم، ثم فتح حديث والرجوع إلى النتائج نفسها
+      await page.goto(`${base}#/home`);
+      await page.click('[data-to="#/search"]');
+      await page.waitForTimeout(300);
+      await page.fill('[data-se]', 'الكهف');
+      await page.waitForFunction(() => !document.querySelector('.se-wait'), null, { timeout: 8000 });
+      await page.waitForTimeout(400);
+      if ((await page.textContent('[data-se-body]')).indexOf('سورة الكهف') === -1) errors.push('البحث لا يجد سورة الكهف');
+      await page.fill('[data-se]', 'حجم الخط');
+      await page.waitForTimeout(500);
+      if (!(await page.$('[data-se-body] [data-to="#/settings/read"]'))) errors.push('البحث لا يجد إعداد حجم الخط');
+      await page.fill('[data-se]', 'بالنيات');
+      await page.waitForTimeout(500);
+      await page.waitForFunction(() => !document.querySelector('.se-wait'), null, { timeout: 8000 });
+      await page.click('.result[data-to="#/hadith/nawawi:1"]');
+      await page.waitForTimeout(700);
+      if ((await page.textContent('.sheet').catch(() => '')).indexOf('١') === -1) errors.push('نتيجة الحديث لم تفتح الحديث نفسه');
+      await page.goBack();
+      await page.waitForTimeout(500);
+      if (!(await page.$('.result[data-to="#/hadith/nawawi:1"]')) || await page.$('.sheet-wrap.open')) errors.push('الرجوع إلى البحث أضاع النتائج');
+      // الاستيراد: معاينة ثم إلغاء بلا تغيير، ثم استيراد وتراجع
+      const favs = () => page.evaluate(() => { window.dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem('sakina.v1')).favorites.join(); });
+      const before = await favs();
+      const file = { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ settings: {}, app: { welcomed: true, lastSeenVersion: VERSION, autoUpdate: false }, favorites: ['morning-2', 'morning-3'] })) };
+      await page.goto(`${base}#/settings/data`);
+      await page.waitForTimeout(300);
+      await page.setInputFiles('[data-import]', file);
+      await page.waitForSelector('.imp-table');
+      await page.waitForTimeout(400);
+      if (shots) await page.screenshot({ path: path.join(OUT, 'oasis-import.png') });
+      await page.click('.sheet .btn-ghost');
+      await page.waitForTimeout(400);
+      if ((await favs()) !== before) errors.push('إلغاء الاستيراد غيّر البيانات');
+      await page.setInputFiles('[data-import]', file);
+      await page.waitForSelector('.imp-table');
+      await page.waitForTimeout(400);
+      await page.click('.sheet [data-ok]');
+      await page.waitForTimeout(500);
+      if ((await favs()) !== 'morning-2,morning-3') errors.push('الاستيراد لم يستبدل البيانات');
+      await page.click('[data-act="import-undo"]');
+      await page.waitForTimeout(400);
+      await page.click('.sheet [data-ok]');
+      await page.waitForTimeout(500);
+      if ((await favs()) !== before) errors.push('التراجع عن الاستيراد لم يُعد البيانات');
+      if (await page.$('[data-act="import-undo"]')) errors.push('زر التراجع بقي بعد التراجع');
       await page.goto(`${base}#/home`);
       await page.waitForTimeout(300);
       await page.click('.mood-scroll [data-to="#/feel/grateful"]');
@@ -458,7 +521,7 @@ const server = http.createServer((req, res) => {
       const qy = await page.textContent('.qy-big');
       if (!/[٠-٩]/.test(qy)) errors.push(`قيام الليل لا يعرض وقتاً: ${qy}`);
       // الإعدادات: مدد التأجيل وساعات الهدوء
-      await page.goto(`${base}#/settings`);
+      await page.goto(`${base}#/settings/bubble`);
       await page.waitForTimeout(300);
       await page.click('[data-act="set-snooze"][data-m="10"]');
       await page.waitForTimeout(200);

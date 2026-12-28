@@ -944,3 +944,102 @@ test('التنبيه التالي: الأقرب بين اليومي والمؤر
   assert.equal(n.title, 'أ');
   assert.equal(n.at, new Date(2026, 11, 25, 6, 30).getTime());
 });
+
+// ---------- ١٫٦: التباين، وبطاقة «الآن»، وسلامة الاستيراد، والتراجع في المسبحة ----------
+import { THEMES, themeVars, contrast, mix, surfaces, pillSurfaces, mutedAlpha, MIN_CONTRAST } from '../src/theme.js';
+import { readFileSync as readCss } from 'node:fs';
+
+test('كل نص ثانوي أو ملوّن يبلغ تباينه ٤٫٥ على كل سطح في الثيمات كلها', () => {
+  const css = readCss(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const tones = (block) => Object.fromEntries([...block.matchAll(/--(\w+)-(bg|fg): (#[0-9A-F]{6})/gi)].map((m) => [`${m[1]}-${m[2]}`, m[3]]));
+  const light = tones(css.slice(css.indexOf('--amber-bg'), css.indexOf(':root[data-mode="dark"]')));
+  const dark = tones(css.slice(css.indexOf(':root[data-mode="dark"] {')).split('}')[0]);
+  for (const [k, t] of Object.entries(THEMES)) {
+    const v = themeVars(t);
+    const ok = (fg, bg, what) => assert.ok(contrast(fg, bg) >= MIN_CONTRAST, `${k}: ${what} ${contrast(fg, bg).toFixed(2)} على ${bg}`);
+    const tn = t.dark ? dark : light;
+    const toneBg = Object.keys(tn).filter((x) => x.endsWith('-bg')).map((x) => tn[x]);
+    const a = mutedAlpha(t);
+    for (const s of [...surfaces(t), ...toneBg]) ok(mix(t.text, s, a), s, 'النص الثانوي');
+    for (const s of surfaces(t)) { ok(v['--secondary-ink'], s, 'المصدر'); ok(t.text, s, 'النص'); }
+    for (const s of pillSurfaces(t)) ok(v['--pill-ink'], s, 'الحبّة المختارة');
+    for (const s of [t.card, t.bg]) ok(t.primary, s, 'اللون الأساسي');
+    ok(v['--on-primary'], t.primary, 'نص الزر');
+  }
+});
+
+import { currentWird, suggestedWird, itemsOf as wirdItems } from '../src/services.js';
+import { importBackup, undoImport, importUndoAt, previewBackup, backupSummary, today as todayRec } from '../src/store.js';
+import { undoTap } from '../src/views/tasbih.js';
+
+const memStorage = (fail = () => false) => { const m = {}; return { m, getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { if (fail(k)) throw new Error('quota'); m[k] = String(v); }, removeItem: (k) => { delete m[k]; } }; };
+const withStorage = (ls, fn) => {
+  const d = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { value: ls, configurable: true, writable: true });
+  try { return fn(ls); } finally { if (d) Object.defineProperty(globalThis, 'localStorage', d); else delete globalThis.localStorage; }
+};
+
+test('بطاقة «الآن»: تتابع ورداً بدأ قبل قليل، وتعود للمقترح بعد ساعتين أو بعد إتمامه', () => {
+  const backup = serialize();
+  try {
+    clearAll();
+    todayRec();
+    const now = new Date();
+    const wird = suggestedWird(now);
+    assert.deepEqual(currentWird(now), { id: wird, resumed: false });
+    const other = wird === 'waking' ? 'sleep' : 'waking';
+    const items = wirdItems(other);
+    state.progress.counts[items[0].id] = items[0].n;
+    state.progress.at = now.getTime() - 60000;
+    assert.deepEqual(currentWird(now), { id: other, resumed: true });
+    state.progress.at = now.getTime() - 3 * 3600000;
+    assert.equal(currentWird(now).id, wird);
+    state.progress.at = now.getTime() - 60000;
+    for (const it of items) state.progress.counts[it.id] = it.n;
+    assert.equal(currentWird(now).id, wird);
+  } finally { replaceAll(JSON.parse(backup)); }
+});
+
+test('الاستيراد: معاينة لا تغيّر شيئاً، ثم تراجع يعيد البيانات، والحذف يزيل نسخة التراجع', () => {
+  const backup = serialize();
+  try {
+    withStorage(memStorage(), (ls) => {
+      clearAll();
+      state.favorites = ['morning-1'];
+      state.tasbih.total = 50;
+      const file = { settings: {}, favorites: ['morning-2', 'morning-3'] };
+      const before = serialize();
+      assert.equal(previewBackup(file).find((x) => x[0] === 'المفضلة')[1], 2);
+      assert.equal(backupSummary().find((x) => x[0] === 'المفضلة')[1], 1);
+      assert.throws(() => importBackup({ quran: {} }));
+      assert.equal(serialize(), before);
+      assert.equal(importUndoAt(), 0, 'ملف مرفوض لا يترك نسخة تراجع');
+      assert.equal(importBackup(file), true);
+      assert.deepEqual(state.favorites, ['morning-2', 'morning-3']);
+      assert.ok(importUndoAt() > 0);
+      assert.equal(undoImport(), true);
+      assert.deepEqual(state.favorites, ['morning-1']);
+      assert.equal(state.tasbih.total, 50);
+      assert.equal(undoImport(), false);
+      importBackup(file);
+      clearAll();
+      assert.equal(importUndoAt(), 0);
+      assert.deepEqual(Object.keys(ls.m), ['sakina.v1']);
+    });
+    // لا مساحة لنسخة التراجع: لا يُستورد شيء إلا بقبول صريح
+    withStorage(memStorage((k) => /before-import/.test(k)), () => {
+      state.favorites = ['morning-1'];
+      assert.equal(importBackup({ settings: {}, favorites: ['morning-2'] }), false);
+      assert.deepEqual(state.favorites, ['morning-1']);
+      assert.equal(importBackup({ settings: {}, favorites: ['morning-2'] }, true), true);
+      assert.deepEqual(state.favorites, ['morning-2']);
+    });
+  } finally { replaceAll(JSON.parse(backup)); }
+});
+
+test('من خصّص الرئيسية يبقى ترتيبه، وبطاقة «وردك الآن» القديمة تُتجاهل', () => {
+  const l = homeLayout({ order: ['streak', 'wird', 'prayer'], hidden: ['wird', 'ayah'], shortcuts: [] });
+  assert.deepEqual(l.order.slice(0, 2), ['streak', 'prayer']);
+  assert.deepEqual(l.hidden, ['ayah']);
+  assert.equal(undoTap(), false, 'لا تراجع بلا ضغطات');
+});

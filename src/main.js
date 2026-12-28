@@ -35,6 +35,7 @@ import * as hajj from './views/hajj.js';
 import * as phrases from './views/phrases.js';
 import * as hifz from './views/hifz.js';
 import * as alerts from './views/alerts.js';
+import * as search from './views/search.js';
 import * as setup from './views/setup.js';
 import { actions as commonActions } from './views/common.js';
 import { actions as dhikrActions } from './views/dhikr.js';
@@ -46,13 +47,13 @@ const TABS = [
   { id: 'tasbih', label: 'المسبحة', icon: 'beads' },
   { id: 'more', label: 'المزيد', icon: 'grid' },
 ];
-const ROUTES = { setup, home, quran, mushaf, suras, group, mosques, library, read: reader, tasbih, more, journal, reminders, settings, qibla, names, zakat, qiyam, feel, customize, mywird, loved, card, hadith, prophets, hajj, phrases, alerts, hifz, whatsnew: more.whatsnew, about: more.about };
+const ROUTES = { setup, home, quran, mushaf, suras, group, mosques, library, read: reader, tasbih, more, journal, reminders, settings, qibla, names, zakat, qiyam, feel, customize, mywird, loved, card, hadith, prophets, hajj, phrases, alerts, hifz, search, whatsnew: more.whatsnew, about: more.about };
 const ACTIONS = Object.assign({}, commonActions, dhikrActions, ...Object.values(ROUTES).map((v) => v.actions || {}));
 const TAB_IDS = TABS.map((t) => t.id);
 
 const root = document.getElementById('app');
 root.innerHTML = `<main id="view" class="view"></main>
-  <nav class="tabbar" aria-label="التبويبات">${TABS.map((t) => `
+  <nav class="tabbar" aria-label="التبويبات"><span class="tab-pill"></span>${TABS.map((t) => `
     <a href="#/${t.id}" class="tab" data-tab="${t.id}">
       <span class="tab-ic">${icon(t.icon)}</span><span class="tab-label">${t.label}</span>
     </a>`).join('')}</nav>`;
@@ -89,6 +90,11 @@ export function render(keepScroll = false) {
   viewEl.className = `view ${view.full ? 'is-full' : ''} ${same ? '' : 'enter'}`;
   document.body.classList.toggle('no-tabbar', !!view.full);
   const tab = view.tab || name;
+  // الحبّة المختارة تنزلق إلى التبويب الحالي (الأول أقصى اليمين)
+  const at = TAB_IDS.indexOf(tab);
+  const pill = root.querySelector('.tab-pill');
+  pill.style.opacity = at === -1 ? '0' : '1';
+  if (at !== -1) pill.style.transform = `translateX(${-100 * at}%)`;
   root.querySelectorAll('.tab').forEach((a) => {
     a.classList.toggle('active', a.dataset.tab === tab);
     if (a.dataset.tab === 'more') a.classList.toggle('badge', updateAvailable());

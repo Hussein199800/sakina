@@ -21,6 +21,13 @@ function load(file) {
   return cache[file];
 }
 
+const titleOf = (b) => (b === 'nawawi' ? 'الأربعون النووية' : 'رياض الصالحين');
+/** أحاديث كتاب بصيغة واحدة: {n, c, t, src} */
+export async function hadithList(b) {
+  const d = await load(`${b}.json`);
+  return b === 'nawawi' ? d.map(([n, t]) => ({ n, c: -1, t, src: `${titleOf(b)}: ${n}` })) : d.h.map(([n, c, t]) => ({ n, c, t, src: `${titleOf(b)}: ${n}` }));
+}
+
 /** معاينة البطاقة: تبدأ من قول النبي ﷺ (بعد أول علامة تنصيص أو «قال:») وتُقطع عند حدّ كلمة */
 function firstLine(t) {
   let s = t.replace(/\n/g, ' ');
@@ -33,7 +40,12 @@ function firstLine(t) {
   return `${s.slice(0, cut > 60 ? cut : 120)}…`;
 }
 
-export function render(param) {
+let target = 0;
+export function render(raw) {
+  // hadith/riyad:12 يفتح الحديث ١٢ مباشرة (من البحث)
+  const [param, n] = (raw || '').split(':');
+  target = /^\d{1,4}$/.test(n || '') ? +n : 0;
+  if (target) { query = ''; riyadBook = -1; }
   if (BOOKS.some(([k]) => k === param)) { if (book !== param) { query = ''; shown = PAGE; } book = param; }
   return `${fullHead('الأحاديث النبوية', book === 'nawawi' ? 'للإمام يحيى بن شرف النووي' : 'للإمام النووي · ترقيم sunnah.com')}
     <div class="seg" role="tablist">${BOOKS.map(([k, l]) => `<button class="seg-btn ${book === k ? 'on' : ''}" data-act="hd-book" data-k="${k}" role="tab" aria-selected="${book === k}">${l}</button>`).join('')}</div>
@@ -44,7 +56,7 @@ export function render(param) {
 
 // فهرس البحث المطبّع يُحسب مرة لكل حديث ويبقى بين الرسمات وتبديل الكتب
 const KEYS = new Map();
-const keyOf = (t) => { let k = KEYS.get(t); if (k === undefined) { k = normalize(t); KEYS.set(t, k); } return k; };
+export const keyOf = (t) => { let k = KEYS.get(t); if (k === undefined) { k = normalize(t); KEYS.set(t, k); } return k; };
 
 function filterList(list) {
   const words = normalize(query).split(' ').filter(Boolean);
@@ -58,15 +70,13 @@ async function draw(root) {
   const box = root.querySelector('[data-hd]');
   const booksBox = root.querySelector('[data-hd-books]');
   try {
-    let list;
+    let list = await hadithList(book);
     if (book === 'nawawi') {
-      const d = await load('nawawi.json');
-      list = d.map(([n, t]) => ({ n, t, src: `الأربعون النووية: ${n}` }));
       booksBox.innerHTML = '';
     } else {
       const d = await load('riyad.json');
       booksBox.innerHTML = `<div class="cd-occ">${[{ id: -1, title: 'كل الكتب' }, ...d.books].map((b) => `<button class="chip ${riyadBook === b.id ? 'on' : ''}" data-act="hd-rbook" data-id="${b.id}">${esc(b.title.replace(/ـ+/g, ''))}</button>`).join('')}</div>`;
-      list = d.h.filter((h) => riyadBook === -1 || h[1] === riyadBook).map(([n, , t]) => ({ n, t, src: `رياض الصالحين: ${n}` }));
+      list = list.filter((h) => riyadBook === -1 || h.c === riyadBook);
     }
     // نتيجة متأخرة لرسم أقدم أو لصفحة غادرها المستخدم: لا تُكتب
     if (seq !== drawSeq || !box.isConnected) return;
@@ -84,27 +94,30 @@ async function draw(root) {
 }
 
 let rootEl;
-export function mount(root) {
+export async function mount(root, param, { restore } = {}) {
   rootEl = root;
   const q = root.querySelector('[data-hq]');
   q.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { query = q.value; shown = PAGE; draw(root); }, 200); });
-  draw(root);
+  const n = restore ? 0 : target;
+  await draw(root);
+  if (n && rootEl === root) openHadith(n);
 }
 let typing;
+function openHadith(n) {
+  const list = rootEl && rootEl.hdList;
+  const h = list && list.find((x) => x.n === n);
+  if (!h) return;
+  const key = `hadith-${book}-${h.n}`;
+  registerText(key, { text: h.t, source: h.src, title: titleOf(book) });
+  openSheet(`<div class="hd-sheet"><small class="muted">${esc(num(h.src))}</small>
+    <p class="hadith-full">${esc(dhikrText(h.t)).replace(/\n/g, '<br>')}</p>
+    ${toolsRow(`data-key="${key}"`)}</div>`, { cls: 'sheet-tall' });
+}
 export function unmount() { clearTimeout(typing); drawSeq += 1; rootEl = null; }
 
 export const actions = {
   'hd-book': (el) => { window.location.replace(`#/hadith/${el.dataset.k}`); },
   'hd-rbook': (el) => { riyadBook = +el.dataset.id; shown = PAGE; if (rootEl) draw(rootEl); },
   'hd-more': () => { shown += PAGE; if (rootEl) draw(rootEl); },
-  'hd-open': (el) => {
-    const list = rootEl && rootEl.hdList;
-    const h = list && list.find((x) => x.n === +el.dataset.n);
-    if (!h) return;
-    const key = `hadith-${book}-${h.n}`;
-    registerText(key, { text: h.t, source: h.src, title: book === 'nawawi' ? 'الأربعون النووية' : 'رياض الصالحين' });
-    openSheet(`<div class="hd-sheet"><small class="muted">${esc(num(h.src))}</small>
-      <p class="hadith-full">${esc(dhikrText(h.t)).replace(/\n/g, '<br>')}</p>
-      ${toolsRow(`data-key="${key}"`)}</div>`, { cls: 'sheet-tall' });
-  },
+  'hd-open': (el) => openHadith(+el.dataset.n),
 };

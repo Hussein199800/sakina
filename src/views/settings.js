@@ -1,11 +1,12 @@
 // التبويب الخامس: التخصيص والأدوات
-import { state, save, flush, replaceAll, clearAll, DEFAULTS, serialize } from '../store.js';
+import { state, save, flush, clearAll, DEFAULTS, serialize, previewBackup, backupSummary, importBackup, undoImport, importUndoAt } from '../store.js';
 import { icon } from '../icons.js';
 import { num, esc, normalize } from '../text.js';
 import { CITIES, CITIES_SORTED } from '../data/cities.js';
 import { METHODS } from '../prayer.js';
 import { location, deviceTz, rescheduleNotifications } from '../services.js';
-import { fullHead, refresh } from './common.js';
+import { fullHead, refresh, fmtDate, fmtTime } from './common.js';
+import { VERSION } from '../version.js';
 import { restart as restartSetup } from './setup.js';
 import { THEMES, openSheet, confirmSheet, toast } from '../ui.js';
 import { getPosition, saveTextFile } from '../native.js';
@@ -34,14 +35,38 @@ const SNOOZE_OPTIONS = [5, 10, 15, 20, 30, 45, 60, 120];
 const minLabel = (m) => (m % 60 === 0 ? (m === 60 ? 'ساعة' : m === 120 ? 'ساعتان' : `${num(m / 60)} ساعات`) : `${num(m)} د`);
 const link = (to, ic, label, sub) => `<button class="set-row link" data-act="go" data-to="${to}"><span class="set-ic">${icon(ic)}</span><div class="set-txt"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</div>${icon('chevron')}</button>`;
 
-export function render() {
-  const s = state.settings;
-  const loc = location();
-  return `${fullHead('الإعدادات', 'خصّص سكينة كما يريحك')}
-    <section class="card set-card">
-      <h2 class="set-title">${icon('palette')} المظهر والقراءة</h2>
+// صف يفتح صفحة: أيقونة ملوّنة وعنوان وقيمة حالية
+const nav = (to, ic, tone, label, value) => `<button class="set-row link" data-act="go" data-to="${to}"><span class="set-ic tone-${tone}">${icon(ic)}</span><div class="set-txt"><b>${label}</b></div>${value ? `<span class="set-val">${value}</span>` : ''}${icon('chevron')}</button>`;
+const card = (inner, title = '', note = '') => `${title ? `<h2 class="set-head">${title}</h2>` : ''}<section class="card set-card">${inner}</section>${note ? `<p class="set-note">${note}</p>` : ''}`;
+
+function indexPage(s, loc) {
+  const themeName = s.followSystem ? 'حسب الهاتف' : (THEMES[s.theme] || THEMES.oasis).name;
+  return `${fullHead('الإعدادات')}
+    <button class="search search-link" data-act="go" data-to="#/search">${icon('search')}<span>ابحث عن إعداد أو ذكر أو آية…</span></button>
+    ${card(`${nav('#/settings/look', 'palette', 'teal', 'المظهر', themeName)}
+      ${nav('#/settings/read', 'type', 'indigo', 'الخطوط والقراءة', `${num(Math.round(s.uiScale * 100))}٪`)}
+      ${nav('#/customize', 'grid', 'violet', 'ترتيب الرئيسية', '')}`)}
+    ${card(`${nav('#/settings/prayer', 'mosque', 'teal', 'الصلاة والموقع', esc(loc.name))}
+      ${nav('#/reminders', 'bell', 'rose', 'التذكيرات وتنبيه الصلاة', '')}
+      ${nav('#/phrases', 'sparkle', 'amber', 'عبارات دورية', s.phrases.on ? 'مفعّلة' : 'متوقفة')}
+      ${nav('#/settings/bubble', 'moon', 'indigo', 'الفقاعة وساعات الهدوء', s.quiet.on ? 'الهدوء مفعّل' : '')}
+      ${nav('#/settings/sound', 'volume', 'violet', 'الصوت والاهتزاز', '')}
+      ${nav('#/alerts', 'shield', 'teal', 'حالة التنبيهات', '')}`)}
+    ${card(`${nav('#/settings/data', 'download', 'indigo', 'النسخ الاحتياطي', '')}
+      ${nav('#/settings/privacy', 'lock', 'teal', 'الخصوصية والأذونات', '')}
+      ${nav('#/settings/reset', 'refresh', 'rose', 'إعادة الضبط والحذف', '')}
+      ${nav('#/about', 'info', 'sand', 'عن التطبيق', num(VERSION))}`)}`;
+}
+
+const PAGES = {
+  look: ['المظهر', (s) => card(`
       ${row('sun', 'اتباع وضع الهاتف', 'الواحة الهادئة نهاراً، والسكينة الليلية في الوضع الداكن', sw(s.followSystem, 'set-toggle', 'data-k="followSystem"'))}
       ${s.followSystem ? '' : themes()}
+`) + card(`
+      <div class="set-row"><span class="set-ic">${icon('list')}</span><div class="set-txt"><b>شكل الأرقام</b></div>
+        <div class="seg sm">${[['arab', '١٢٣'], ['latn', '123']].map(([k, l]) => `<button class="seg-btn ${s.digits === k ? 'on' : ''}" data-act="set-digits" data-k="${k}" data-digit-sample>${l}</button>`).join('')}</div></div>
+      ${link('#/customize', 'grid', 'ترتيب الرئيسية', 'إظهار البطاقات وإخفاؤها وترتيبها والاختصارات')}`)],
+  read: ['الخطوط والقراءة', (s) => card(`
       <div class="set-sub"><b>${icon('type')} خط التطبيق</b>
         <div class="chips">${Object.entries(UI_FONTS).map(([k, f]) => `<button class="chip font-chip ${s.uiFont === k ? 'on' : ''}" data-act="set-uifont" data-k="${k}" style="font-family:${f.family}" aria-pressed="${s.uiFont === k}">${f.label}</button>`).join('')}</div></div>
       <div class="set-sub"><b>${icon('book')} خط الأذكار والأدعية</b>
@@ -52,14 +77,10 @@ export function render() {
         <div class="stepper sm"><button class="icon-btn" data-act="set-font" data-d="-2" aria-label="تصغير">${icon('minus')}</button><button class="icon-btn" data-act="set-font" data-d="2" aria-label="تكبير">${icon('plus')}</button></div></div>
       <p class="font-preview amiri" style="font-size:${s.fontSize}px">${s.tashkeel ? 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ' : 'سبحان الله وبحمده'}</p>
       ${row('sparkle', 'إظهار التشكيل', 'الحركات على نصوص الأذكار', sw(s.tashkeel, 'set-toggle', 'data-k="tashkeel"'))}
+`) + card(`
       ${row('focus', 'الانتقال التلقائي', 'إلى الذكر التالي عند اكتمال العدد', sw(s.autoAdvance, 'set-toggle', 'data-k="autoAdvance"'))}
-      <div class="set-row"><span class="set-ic">${icon('list')}</span><div class="set-txt"><b>شكل الأرقام</b></div>
-        <div class="seg sm">${[['arab', '١٢٣'], ['latn', '123']].map(([k, l]) => `<button class="seg-btn ${s.digits === k ? 'on' : ''}" data-act="set-digits" data-k="${k}" data-digit-sample>${l}</button>`).join('')}</div></div>
-      ${link('#/customize', 'grid', 'تخصيص الرئيسية', 'إظهار البطاقات وإخفاؤها وترتيبها والاختصارات')}
-    </section>
-
-    <section class="card set-card">
-      <h2 class="set-title">${icon('mosque')} الصلاة والموقع</h2>
+`)],
+  prayer: ['الصلاة والموقع', (s, loc) => card(`
       <button class="set-row link" data-act="set-city">
         <span class="set-ic">${icon('pin')}</span><div class="set-txt"><b>الموقع</b><small>${esc(loc.name)}${loc.country ? ` · ${loc.country}` : ''}${loc.gps ? ' (GPS)' : ''}</small></div>${icon('chevron')}
       </button>
@@ -73,29 +94,26 @@ export function render() {
       <label class="set-row"><span class="set-ic">${icon('moon')}</span><div class="set-txt"><b>تعديل التاريخ الهجري</b><small>حسب رؤية الهلال في بلدك</small></div>
         <select data-sel="hijriAdjust">${[-2, -1, 0, 1, 2].map((v) => `<option value="${v}" ${s.hijriAdjust === v ? 'selected' : ''}>${v === 0 ? 'بدون تعديل' : `${v > 0 ? '+' : ''}${num(v)} يوم`}</option>`).join('')}</select></label>
       ${link('#/reminders', 'bell', 'تنبيهات الصلاة', 'من صفحة التذكيرات')}
-    </section>
-
-    <section class="card set-card">
-      <h2 class="set-title">${icon('bell')} الأذكار والتذكيرات</h2>
-      ${link('#/reminders', 'bell', 'مواعيد التذكيرات والفقاعة', 'الأذكار، الصيام، الجمعة، الختمة، وتذكيراتك الخاصة')}
-      ${link('#/phrases', 'sparkle', 'عبارات دورية', 'ذكر أو دعاء قصير يظهر فوق التطبيقات')}
-      ${link('#/alerts', 'shield', 'حالة التنبيهات', 'هل تعمل؟ وما الذي يمنعها إن لم تصل')}
+`)],
+  bubble: ['الفقاعة وساعات الهدوء', (s) => card(`
       <div class="set-sub"><b>${icon('refresh')} مدد تأجيل الفقاعة</b><small>تظهر على الفقاعة عند الضغط على «تأجيل». اختر حتى ${num(4)} مدد.</small>
         <div class="chips">${SNOOZE_OPTIONS.map((m) => `<button class="chip ${s.snooze.indexOf(m) !== -1 ? 'on' : ''}" data-act="set-snooze" data-m="${m}" aria-pressed="${s.snooze.indexOf(m) !== -1}">${minLabel(m)}</button>`).join('')}</div></div>
       ${row('moon', 'ساعات الهدوء', 'لا تظهر فيها الفقاعة ولا تذكيراتك الخاصة، وتبقى تنبيهات الصلاة والأذكار', sw(s.quiet.on, 'set-quiet'))}
       ${s.quiet.on ? `<div class="quiet-row"><span>من</span>${timeButton(s.quiet.from, 'data-quiet="from"')}<span>إلى</span>${timeButton(s.quiet.to, 'data-quiet="to"')}</div>` : ''}
+      ${link('#/reminders', 'bell', 'مواعيد التذكيرات والفقاعة', 'الأذكار، الصيام، الجمعة، الختمة، وتذكيراتك الخاصة')}`)],
+  sound: ['الصوت والاهتزاز', (s) => card(`
       ${row('volume', 'صوت النقر', 'نقرة ناعمة مع كل تسبيحة', sw(s.sound, 'set-toggle', 'data-k="sound"'))}
       ${row('vibrate', 'الاهتزاز', 'اهتزاز خفيف عند العدّ', sw(s.haptic, 'set-toggle', 'data-k="haptic"'))}
-    </section>
-
-    <section class="card set-card">
-      <h2 class="set-title">${icon('shield')} البيانات والخصوصية</h2>
+`)],
+  data: ['النسخ الاحتياطي', () => card(`
       <p class="muted small">كل بياناتك محفوظة على جهازك فقط، ولا يوجد حساب ولا مزامنة ولا نسخ سحابي. احفظ نسخة احتياطية قبل أي تحديث، فإن أعدت تثبيت التطبيق استرجعت منها كل شيء.</p>
       <div class="data-btns">
         <button class="btn btn-soft" data-act="data-export">${icon('download')} تصدير نسخة</button>
         <label class="btn btn-soft">${icon('upload')} استيراد نسخة<input type="file" accept="application/json,.json" data-import hidden></label>
       </div>
-      <details class="perm-info"><summary>${icon('info')} الأذونات ولماذا نطلبها</summary>
+${undoRow()}`)],
+  privacy: ['الخصوصية والأذونات', () => card(`
+      <div class="perm-info"><b>لماذا نطلب كل إذن؟</b>
         <ul>
           <li><b>الموقع:</b> لحساب مواقيت الصلاة واتجاه القبلة والمساجد القريبة، ويمكنك اختيار مدينتك بدلاً منه.</li>
           <li><b>الإشعارات والمنبّهات الدقيقة:</b> للتذكيرات في وقتها.</li>
@@ -104,12 +122,51 @@ export function render() {
           <li><b>الإنترنت:</b> للتحقق من التحديثات وتنزيلها والمساجد القريبة فقط، وكل ما عداها يعمل دون اتصال.</li>
           <li><b>المساجد القريبة:</b> عند البحث فقط تُرسل إحداثيات موقعك إلى خادم خرائط OpenStreetMap المفتوح لجلب المساجد، وتُحفظ النتائج على جهازك. وزر «اذهب» يفتح خرائط جوجل باختيارك.</li>
           <li><b>النسخ الاحتياطي:</b> لا تُنسخ بيانات سكينة تلقائياً إلى السحابة ولا تُنقل بين الأجهزة؛ انقلها بنفسك عبر «تصدير نسخة».</li>
-        </ul></details>
+        </ul></div>
+`)],
+  reset: ['إعادة الضبط والحذف', () => card(`
       <button class="set-row link" data-act="setup-again"><span class="set-ic">${icon('sparkle')}</span><div class="set-txt"><b>إعادة التخصيص الأولي</b><small>خطوات الموقع والمظهر والقراءة والتذكيرات</small></div>${icon('chevron')}</button>
       <button class="set-row link" data-act="home-reset"><span class="set-ic">${icon('grid')}</span><div class="set-txt"><b>استعادة ترتيب الرئيسية</b><small>يعيد البطاقات والاختصارات كما كانت فقط</small></div>${icon('chevron')}</button>
       <button class="set-row link" data-act="settings-reset"><span class="set-ic">${icon('refresh')}</span><div class="set-txt"><b>إعادة ضبط الإعدادات</b><small>المظهر والقراءة والتنبيهات، دون حذف تقدّمك وبياناتك</small></div>${icon('chevron')}</button>
       <button class="set-row link danger" data-act="data-clear"><span class="set-ic">${icon('trash')}</span><div class="set-txt"><b>حذف كل البيانات</b><small>كل شيء، ولا يمكن التراجع</small></div>${icon('chevron')}</button>
-    </section>`;
+`)],
+};
+
+/** تراجع عن آخر استيراد: يظهر ما دامت نسخة التراجع محفوظة */
+function undoRow() {
+  const at = importUndoAt();
+  if (!at) return '';
+  return `<button class="set-row link" data-act="import-undo"><span class="set-ic tone-amber">${icon('undo')}</span><div class="set-txt"><b>التراجع عن آخر استيراد</b><small>يعيد بياناتك كما كانت قبل ${fmtDate(new Date(at))}، ${fmtTime(new Date(at), deviceTz())}</small></div>${icon('chevron')}</button>`;
+}
+
+/** ما يجده البحث الموحّد من الإعدادات: [العنوان، الصفحة، الأيقونة، كلمات أخرى] */
+export const SETTINGS_INDEX = [
+  ['المظهر والثيمات', 'look', 'palette', 'الوان لون ثيم داكن ليلي فاتح وضع الهاتف'],
+  ['شكل الأرقام', 'look', 'list', 'عربية هندية 123'],
+  ['حجم الخط', 'read', 'type', 'تكبير تصغير الخط كبير صغير'],
+  ['نوع الخط', 'read', 'type', 'خطوط اميري الاذكار التطبيق'],
+  ['إظهار التشكيل', 'read', 'sparkle', 'حركات'],
+  ['الانتقال التلقائي', 'read', 'focus', 'الذكر التالي'],
+  ['الموقع والمدينة', 'prayer', 'pin', 'البلد gps تغيير المدينة'],
+  ['طريقة حساب المواقيت', 'prayer', 'calendar', 'الصلاة ام القرى رابطة العالم'],
+  ['حساب العصر', 'prayer', 'sun', 'حنفي الجمهور المثل المثلين'],
+  ['تعديل التاريخ الهجري', 'prayer', 'moon', 'رؤية الهلال'],
+  ['ساعات الهدوء', 'bubble', 'moon', 'عدم الازعاج نوم'],
+  ['مدد تأجيل الفقاعة', 'bubble', 'bubble', 'غفوة تاجيل عائمة'],
+  ['صوت النقر', 'sound', 'volume', 'كتم'],
+  ['الاهتزاز', 'sound', 'vibrate', ''],
+  ['تصدير نسخة احتياطية', 'data', 'download', 'حفظ البيانات نقل'],
+  ['استيراد نسخة احتياطية', 'data', 'upload', 'استرجاع استعادة البيانات'],
+  ['الخصوصية والأذونات', 'privacy', 'lock', 'صلاحيات اذن'],
+  ['إعادة ضبط الإعدادات', 'reset', 'refresh', 'افتراضي'],
+  ['حذف كل البيانات', 'reset', 'trash', 'مسح'],
+].map(([title, page, ic, words]) => ({ title, sub: `الإعدادات · ${PAGES[page][0]}`, icon: ic, to: `#/settings/${page}`, words }));
+
+export function render(param) {
+  const s = state.settings;
+  const loc = location();
+  const page = Object.prototype.hasOwnProperty.call(PAGES, param) ? PAGES[param] : null;
+  return page ? `${fullHead(page[0])}${page[1](s, loc)}` : indexPage(s, loc);
 }
 
 export function mount(root) {
@@ -138,13 +195,44 @@ export function mount(root) {
     if (f.size > 5 * 1024 * 1024) { toast('الملف أكبر من أن يكون نسخة احتياطية من سكينة', 'info'); return; }
     let data;
     try { data = JSON.parse(await readFile(f)); } catch (e) { toast('تعذّرت قراءة الملف: ليس ملف نسخة احتياطية صالحاً', 'info'); return; }
-    try {
-      // التحقق الكامل يحدث قبل الاستبدال؛ عند الفشل تبقى بياناتك الحالية كما هي
-      replaceAll(data);
-    } catch (e) { toast('الملف ليس نسخة احتياطية من سكينة، ولم يتغيّر شيء في بياناتك', 'info'); return; }
-    rescheduleNotifications();
-    toast('تم استيراد بياناتك');
+    let incoming;
+    // التحقق الكامل يحدث قبل أي عرض أو استبدال؛ عند الفشل تبقى بياناتك الحالية كما هي
+    try { incoming = previewBackup(data); } catch (e) { toast('الملف ليس نسخة احتياطية من سكينة، ولم يتغيّر شيء في بياناتك', 'info'); return; }
+    if (!(await importSheet(incoming, f))) return;
+    if (!importBackup(data)) {
+      if (!(await confirmSheet('لا مساحة لنسخة التراجع', 'مساحة التخزين لا تكفي لحفظ بياناتك الحالية جانباً، فلن تستطيع التراجع بعد الاستيراد. صدّر نسخة من بياناتك أولاً إن كنت تحتاجها.', 'استيراد دون تراجع', true))) return;
+      importBackup(data, true);
+    }
+    await rescheduleNotifications();
     document.dispatchEvent(new Event('app:theme'));
+    toast('تم استيراد بياناتك', 'check', importUndoAt() ? { label: 'تراجع', run: revertImport } : null);
+  });
+}
+
+async function revertImport() {
+  if (!undoImport()) { toast('لا توجد نسخة للتراجع إليها', 'info'); return; }
+  await rescheduleNotifications();
+  document.dispatchEvent(new Event('app:theme'));
+  toast('عادت بياناتك كما كانت قبل الاستيراد', 'undo');
+}
+
+/** معاينة قبل الاستيراد: ما لديك الآن مقابل ما في الملف. تعيد true عند التأكيد */
+function importSheet(incoming, file) {
+  const now = backupSummary();
+  const rows = incoming.map(([label, n], i) => [label, now[i][1], n]).filter(([, a, b]) => a || b);
+  const less = rows.some(([, a, b]) => b < a);
+  return new Promise((resolve) => {
+    let ok = false;
+    openSheet(`<h3 class="sheet-title">استيراد هذه النسخة؟</h3>
+      <p class="sheet-text">تُستبدل كل بياناتك وإعداداتك الحالية بما في الملف${file.lastModified ? ` (${fmtDate(new Date(file.lastModified))})` : ''}. نحفظ بياناتك الحالية جانباً لتتراجع متى شئت.</p>
+      <table class="imp-table"><thead><tr><th></th><th>لديك الآن</th><th>في الملف</th></tr></thead><tbody>
+        ${rows.map(([label, a, b]) => `<tr class="${b < a ? 'less' : ''}"><th>${label}</th><td>${num(a)}</td><td>${num(b)}</td></tr>`).join('') || '<tr><th>لا بيانات محفوظة</th><td>—</td><td>—</td></tr>'}
+      </tbody></table>
+      ${less ? `<p class="note">${icon('info')} في الملف بيانات أقل مما لديك الآن. قد يكون نسخة أقدم.</p>` : ''}
+      <div class="row-btns"><button class="btn btn-primary" data-ok>استيراد</button><button class="btn btn-ghost" data-close>إلغاء</button></div>`, {
+      onMount: (el, close) => el.querySelector('[data-ok]').addEventListener('click', () => { ok = true; resolve(true); close(); }),
+      onClose: () => { if (!ok) resolve(false); },
+    });
   });
 }
 
@@ -263,6 +351,9 @@ export const actions = {
     const r = await saveTextFile(`sakina-backup-${new Date().toISOString().slice(0, 10)}.json`, serialize(1));
     if (r === 'failed') toast('تعذّر تصدير النسخة، حاول مرة أخرى', 'info');
     else if (r !== 'cancelled') toast('تم تجهيز نسخة من بياناتك', 'download');
+  },
+  'import-undo': async () => {
+    if (await confirmSheet('التراجع عن آخر استيراد', 'تعود بياناتك وإعداداتك كما كانت قبل الاستيراد، ويُفقد ما سجّلته بعده.', 'تراجع')) await revertImport();
   },
   'data-clear': async () => {
     if (!(await confirmSheet('حذف كل البيانات', 'ستُحذف الإعدادات والتقدّم والمفضلة وأذكارك الخاصة ووردك والختمة والتذكيرات وسجلّ الالتزام. لا يمكن التراجع، فصدّر نسخة احتياطية أولاً إن أردت.', 'حذف نهائي', true))) return;
