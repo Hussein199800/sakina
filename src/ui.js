@@ -6,22 +6,9 @@ import { state } from './store.js';
 import { icon } from './icons.js';
 import { vibrate, setStatusBar } from './native.js';
 import { stripTashkeel, num } from './text.js';
+import { THEMES, themeVars, rgba } from './theme.js';
 
-export const THEMES = {
-  oasis: { name: 'الواحة الهادئة', hint: 'أخضر ميرمي هادئ', bg: '#F6F4EF', card: '#FFFFFF', primary: '#1F5E43', secondary: '#D4A373', text: '#18241E', dark: false },
-  midnight: { name: 'السكينة الليلية', hint: 'وضع داكن مريح', bg: '#0E161E', card: '#17222D', primary: '#4DB6AC', secondary: '#E6C280', text: '#EDF2F7', dark: true },
-  dawn: { name: 'رمال الفجر', hint: 'قراءة دافئة', bg: '#FAF6F0', card: '#FFFFFF', primary: '#8A5A36', secondary: '#C99E7A', text: '#2B2118', dark: false },
-  royal: { name: 'الروضة الملكية', hint: 'بنفسجي هادئ', bg: '#F6F5FA', card: '#FFFFFF', primary: '#5E548E', secondary: '#9F86C0', text: '#231942', dark: false },
-  beige: { name: 'البيج الدافئ', hint: 'بيج وأخضر داكن', bg: '#F5F2EB', card: '#FFFFFF', primary: '#2B4A3F', secondary: '#C29A5B', text: '#1E2A25', dark: false },
-  olive: { name: 'الزيتون', hint: 'أخضر زيتوني دافئ', bg: '#F4F3EA', card: '#FFFFFF', primary: '#56662B', secondary: '#B9893F', text: '#23261A', dark: false },
-  ocean: { name: 'البحر الهادئ', hint: 'أزرق بحري', bg: '#F1F5F8', card: '#FFFFFF', primary: '#1D5675', secondary: '#3E9BB3', text: '#12242F', dark: false },
-  abyss: { name: 'الليل الحالك', hint: 'أسود يوفّر البطارية', bg: '#000000', card: '#0E1110', primary: '#44B98E', secondary: '#D9B36C', text: '#E8EEEB', dark: true },
-};
-
-const rgba = (hex, a) => {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
-};
+export { THEMES };
 
 const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
 /** السمة الفعلية: عند اتباع وضع الهاتف تتبدل بين الواحة الهادئة والسكينة الليلية */
@@ -38,16 +25,7 @@ export function applyTheme() {
   root.setAttribute('data-theme', key);
   root.setAttribute('data-mode', t.dark ? 'dark' : 'light');
   const vars = {
-    '--bg': t.bg, '--card': t.card, '--primary': t.primary, '--secondary': t.secondary, '--text': t.text,
-    '--muted': rgba(t.text, t.dark ? 0.62 : 0.58),
-    '--faint': rgba(t.text, t.dark ? 0.38 : 0.34),
-    '--line': rgba(t.text, t.dark ? 0.1 : 0.08),
-    '--primary-soft': rgba(t.primary, t.dark ? 0.16 : 0.09),
-    '--primary-mid': rgba(t.primary, t.dark ? 0.3 : 0.18),
-    '--secondary-soft': rgba(t.secondary, t.dark ? 0.16 : 0.16),
-    '--glass': rgba(t.card, 0.86),
-    '--on-primary': t.dark ? '#0E161E' : '#FFFFFF',
-    '--shadow': t.dark ? '0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.25)' : `0 1px 2px ${rgba(t.text, 0.04)}, 0 10px 28px ${rgba(t.text, 0.06)}`,
+    ...themeVars(t),
     '--reader-size': `${state.settings.fontSize}px`,
     '--ui': `${(UI_FONTS[state.settings.uiFont] || UI_FONTS.plex).family}, 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif`,
     '--quran': `${(TEXT_FONTS[state.settings.textFont] || TEXT_FONTS.amiri).family}, 'Amiri', 'Traditional Arabic', serif`,
@@ -68,7 +46,8 @@ export const dhikrText = (t) => (state.settings.tashkeel ? t : t.split(/(﴿[^�
 
 // ---------- إشعار منبثق ----------
 let toastTimer;
-export function toast(msg, ic = 'check') {
+/** action اختياري {label, run}: زر داخل الإشعار، ويبقى الإشعار معه مدة أطول */
+export function toast(msg, ic = 'check', action = null) {
   let el = document.getElementById('toast');
   if (!el) {
     el = document.createElement('div');
@@ -80,9 +59,16 @@ export function toast(msg, ic = 'check') {
   const span = document.createElement('span');
   span.textContent = msg; // نص عادي دائماً حتى لو حمل اسماً أدخله المستخدم
   el.appendChild(span);
+  if (action) {
+    const b = document.createElement('button');
+    b.textContent = action.label;
+    b.addEventListener('click', () => { el.classList.remove('show', 'has-action'); action.run(); });
+    el.appendChild(b);
+  }
+  el.classList.toggle('has-action', !!action);
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => el.classList.remove('show', 'has-action'), action ? 6000 : 2200);
 }
 
 // ---------- لوح سفلي ----------

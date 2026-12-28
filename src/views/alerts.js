@@ -5,7 +5,7 @@ import { icon } from '../icons.js';
 import { num, plural } from '../text.js';
 import { WEEKDAYS } from '../dates.js';
 import { buildNotifications, nextAlert, rescheduleNotifications } from '../services.js';
-import { phraseList } from '../phrases.js';
+import { phraseList, everyLabel } from '../phrases.js';
 import { fullHead, fmtDate } from './common.js';
 import { fmtClock } from './pickers.js';
 import { toast } from '../ui.js';
@@ -35,6 +35,7 @@ function enabledList() {
   if (n.sleep.on) out.push('أذكار النوم');
   if (n.prayers) out.push('أوقات الصلاة');
   if (state.khatma && state.khatma.remind) out.push('ورد القرآن');
+  if (n.comeback) out.push('العودة بعد انقطاع');
   const c = state.reminders.filter((r) => r.on).length;
   if (c) out.push(plural(c, ['تذكير خاص', 'تذكيران خاصان', 'تذكيرات خاصة', 'تذكيراً خاصاً']));
   return out;
@@ -50,7 +51,7 @@ export function render() {
       <h2 class="set-title">${icon('bell')} ما فعّلته أنت</h2>
       ${line(on.length ? true : null, 'الإشعارات', on.length ? on.join('، ') : 'لم تفعّل أي تنبيه بعد')}
       ${line(s.overlay ? true : null, 'فقاعة الورد', s.overlay ? 'مفعّلة' : 'متوقفة')}
-      ${line(s.phrases.on ? true : null, 'العبارات الدورية', s.phrases.on ? `كل ${s.phrases.every === 60 ? 'ساعة' : `${num(s.phrases.every)} دقيقة`}، ${plural(phraseList().length, ['عبارة واحدة', 'عبارتان', 'عبارات', 'عبارة'])}` : 'متوقفة')}
+      ${line(s.phrases.on ? true : null, 'العبارات الدورية', s.phrases.on ? `كل ${everyLabel(s.phrases.every)}، ${plural(phraseList().length, ['عبارة واحدة', 'عبارتان', 'عبارات', 'عبارة'])}` : 'متوقفة')}
       <button class="link-row" data-act="go" data-to="#/reminders">${icon('settings')} تعديل التذكيرات</button>
     </section>
     <div data-al-sys>${isAndroid ? '<div class="mushaf-loading"><span class="spinner"></span></div>' : ''}</div>`;
@@ -62,11 +63,12 @@ export function unmount() { rootRef = null; }
 
 async function draw(root) {
   const s = state.settings;
-  const list = buildNotifications();
+  const all = buildNotifications();
   const [d, pending] = await Promise.all([diagnostics(), pendingCount()]);
   if (rootRef !== root) return;
   const box = root.querySelector('[data-al-sys]');
   if (!d) { box.innerHTML = `<p class="note">${icon('info')} تعذّرت قراءة حالة النظام على هذا الجهاز.</p>`; return; }
+  const list = all.filter((x) => d.notifications || !x.optional);
   const last = state.app.lastSchedule;
   const wantsOverlay = s.overlay || s.phrases.on;
   const problems = [];
@@ -93,7 +95,7 @@ async function draw(root) {
       ${line(list.length ? pending > 0 : null, 'المواعيد على الهاتف', pending ? alarms(pending) : 'لا مواعيد')}
       ${line(null, 'التنبيه التالي', n && pending ? `${n.title} · ${when(n.at)}` : '—')}
       ${s.overlay ? line(null, 'الفقاعة التالية', d.overlay ? when(d.nextOverlay) : '—') : ''}
-      ${s.phrases.on ? line(null, 'العبارة التالية', d.overlay ? `${when(d.nextPhrase)} إن كانت الشاشة مفتوحة` : '—') : ''}
+      ${s.phrases.on ? line(null, 'العبارة التالية', d.overlay ? `${when(d.nextPhrase)} أو عند فتح القفل بعدها` : '—') : ''}
       ${line(last && last.ok ? true : last ? false : null, 'آخر جدولة', last ? (last.ok ? `نجحت ${when(last.at)}` : `تعذّرت ${when(last.at)}${state.app.lastScheduleOk ? `، وآخر جدولة ناجحة ${when(state.app.lastScheduleOk)}` : ''}`) : 'لم تُسجَّل بعد')}
       <p class="muted small">تُجدول المواعيد لنحو ${num(30)} يوماً وتتجدد كلما فتحت سكينة، فافتحها مرة في الشهر على الأقل.</p>
       <div class="row-btns"><button class="btn btn-primary" data-act="al-test">${icon('bell')} تنبيه تجريبي</button><button class="btn btn-soft" data-act="al-again">${icon('refresh')} إعادة الجدولة</button></div>

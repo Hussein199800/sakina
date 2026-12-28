@@ -18,9 +18,31 @@ public class PhraseCardTest {
         assertEquals(15 * MIN, PhraseCard.nextSlot(14 * MIN + 59_000, 15, UTC));
         assertEquals(30 * MIN, PhraseCard.nextSlot(15 * MIN, 15, UTC));
         assertEquals(24 * 60 * MIN, PhraseCard.nextSlot(23 * 60 * MIN + 30 * MIN, 60, UTC));
+        // كل درجات الشريط تقسم اليوم: لا موعدان متقاربان حول منتصف الليل
+        for (int e : new int[] {5, 10, 15, 20, 30, 40, 45, 60, 90, 120, 180, 240}) {
+            assertEquals(24 * 60 * MIN, PhraseCard.nextSlot((24 * 60 - e) * MIN, e, UTC));
+        }
         // منطقة بنصف ساعة: المحاذاة على الساعة المحلية
         TimeZone india = TimeZone.getTimeZone("Asia/Kolkata");
         assertEquals(30 * MIN, PhraseCard.nextSlot(0, 60, india));
+    }
+
+    @Test
+    public void lateCardIsNotFollowedByAnother() {
+        long now = 1_000 * MIN;
+        assertTrue(PhraseCard.tooSoon(now - MIN, now, 15));
+        assertFalse(PhraseCard.tooSoon(now - 8 * MIN, now, 15));
+        assertFalse(PhraseCard.tooSoon(0, now, 15));
+        // تغيّرت ساعة الهاتف إلى الوراء: لا تتوقف العبارات
+        assertFalse(PhraseCard.tooSoon(now + 60 * MIN, now, 15));
+    }
+
+    @Test
+    public void positionStaysOnScreen() {
+        assertEquals(0, PhraseCard.offset(1000, 200, 0));
+        assertEquals(400, PhraseCard.offset(1000, 200, 50));
+        assertEquals(800, PhraseCard.offset(1000, 200, 140));
+        assertEquals(0, PhraseCard.offset(100, 200, 50));
     }
 
     @Test

@@ -8,9 +8,12 @@ const path = require('path');
 const ROOT = path.join(__dirname, '../../www');
 const VERSION = fs.readFileSync(path.join(__dirname, '../../src/version.js'), 'utf8').match(/VERSION = '([^']+)'/)[1];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const ROUTES = ['home', 'quran', 'mushaf/3', 'suras', 'suras/2', 'group', 'library/daily', 'library/awrad', 'library/feel', 'library/loved', 'feel/angry', 'read/morning', 'read/mywird', 'read/custom', 'read/favorites',
-  'tasbih', 'more', 'about', 'whatsnew', 'journal', 'reminders', 'settings', 'customize', 'mywird', 'loved', 'card/new', 'qibla', 'qiyam', 'names', 'zakat/calc', 'zakat/people', 'zakat/log',
-  'mosques', 'hadith/nawawi', 'hadith/riyad', 'prophets', 'hajj/umrah', 'hajj/hajj', 'read/qhamd', 'phrases', 'alerts', 'hifz', 'setup'];
+const ALL_ROUTES = ['home', 'quran', 'mushaf/3', 'suras', 'suras/2', 'group', 'library/daily', 'library/awrad', 'library/feel', 'library/loved', 'feel/angry', 'read/morning', 'read/mywird', 'read/custom', 'read/favorites',
+  'tasbih', 'more', 'about', 'whatsnew', 'journal', 'reminders', 'settings', 'settings/look', 'settings/read', 'settings/prayer', 'settings/alerts', 'settings/data', 'settings/app', 'search', 'customize', 'mywird', 'loved', 'card/new', 'qibla', 'qiyam', 'names', 'zakat/calc', 'zakat/people', 'zakat/log',
+  'mosques', 'hadith/nawawi', 'hadith/riyad', 'prophets', 'hajj/umrah', 'hajj/hajj', 'read/qhamd', 'phrases', 'quick/qprayer', 'alerts', 'hifz', 'setup'];
+// SHARD=1/4 يفحص ربع الصفحات فقط، لتشغيل الأجزاء بالتوازي
+const [SH, OF] = (process.env.SHARD || '1/1').split('/').map(Number);
+const ROUTES = ALL_ROUTES.filter((_, i) => i % OF === SH - 1);
 // أزرار تغادر التطبيق أو تمسح حالة الاختبار عمداً
 const SKIP = ['app-share', 'data-export', 'upd-check', 'setup-again', 'back'];
 

@@ -12,6 +12,8 @@ const P = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   back: '<path d="M9 18l6-6-6-6"/>',
   chevron: '<path d="M15 18l-6-6 6-6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
@@ -64,8 +66,9 @@ const P = {
   flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
   bookmark: '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
   calculator: '<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><rect x="7" y="5.5" width="10" height="4" rx="1"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/>',
+  phrase: '<path d="M20 11.5V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7a3 3 0 0 0 3 3h1.500v3.500L12 17"/><path d="M8 9h8M8 12.500h4"/><circle cx="17.500" cy="17.500" r="4"/><path d="M17.500 15.900v1.700l1.100.7"/>',
   bubble: '<circle cx="15.5" cy="8.5" r="5.5"/><path d="M4 20.5h7a2 2 0 0 0 2-2v0a2 2 0 0 0-2-2H4"/><path d="M15.5 6.5v2l1.5 1"/>',
   kaaba: '<path d="M4 7.5 12 4l8 3.5v10L12 21l-8-3.5z"/><path d="M4 7.5 12 11l8-3.5M12 11v10"/><path d="M4 11l8 3.5 8-3.5"/>',
 };
 
-export const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.sparkle}</svg>`;
+export const icon = (name, cls = '') => `<svg class="ic ic-${name} ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.sparkle}</svg>`;

@@ -1,4 +1,5 @@
 // صفحة التذكيرات: أذكار اليوم والصلاة + تذكيرات مخصّصة (صيام، جمعة، قيام، ضحى، أو تذكير حرّ)
+import { everyLabel } from '../phrases.js';
 import { state, save } from '../store.js';
 import { icon } from '../icons.js';
 import { num, esc } from '../text.js';
@@ -38,7 +39,7 @@ export function render() {
   const list = state.reminders;
   return `${fullHead('التذكيرات', 'نذكّرك بما تحب في وقته')}
     ${notificationsSupported ? '' : `<p class="note">${icon('info')} التذكيرات تصل كإشعارات في تطبيق أندرويد. في المتصفح يمكنك إعدادها لتعمل عند تثبيت التطبيق.</p>`}
-    ${isNative ? '<p class="note" data-perm hidden></p><p class="note" data-exact hidden></p>' : ''}
+    ${isNative ? '<p class="note warn" data-perm hidden></p><p class="note warn" data-exact hidden></p>' : ''}
     <section class="card set-card">
       <h2 class="set-title">${icon('sun')} الأذكار والصلاة</h2>
       ${baseRow('morning', 'sunrise', 'أذكار الصباح')}
@@ -49,7 +50,7 @@ export function render() {
       <div class="set-row"><span class="set-ic">${icon('mosque')}</span><div class="set-txt"><b>دخول وقت الصلاة</b><small>إشعار عند كل أذان</small></div>${sw(state.settings.notif.prayers, 'rem-prayers')}</div>
     </section>
     <section class="card set-card">
-      <button class="set-row link" data-act="go" data-to="#/phrases"><span class="set-ic">${icon('sparkle')}</span><div class="set-txt"><b>عبارات دورية</b><small>${state.settings.phrases.on ? `مفعّلة كل ${state.settings.phrases.every === 60 ? 'ساعة' : `${num(state.settings.phrases.every)} دقيقة`}` : 'ذكر أو دعاء قصير فوق التطبيقات كل ربع ساعة أو نصفها أو ساعة'}</small></div>${icon('chevron')}</button>
+      <button class="set-row link" data-act="go" data-to="#/phrases"><span class="set-ic">${icon('sparkle')}</span><div class="set-txt"><b>عبارات دورية</b><small>${state.settings.phrases.on ? `مفعّلة كل ${everyLabel(state.settings.phrases.every)}` : 'ذكر أو دعاء قصير فوق التطبيقات في الوقت الذي تختاره'}</small></div>${icon('chevron')}</button>
       <button class="set-row link" data-act="go" data-to="#/alerts"><span class="set-ic">${icon('shield')}</span><div class="set-txt"><b>حالة التنبيهات</b><small>هل تعمل؟ وما الذي يمنعها إن لم تصل</small></div>${icon('chevron')}</button>
     </section>
 

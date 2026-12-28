@@ -35,7 +35,7 @@ function daily() {
       <div class="cat-grid">${group('daily').map((c) => catCard(c, true)).join('')}</div>
     </section>
     <section class="block">
-      <div class="block-head"><h2>مختارات قصيرة</h2><span class="muted small">للسفر والانشغال</span></div>
+      <div class="block-head"><h2>أوراد مختصرة</h2><span class="muted small">للسفر والانشغال، وتخصّصها كما تحب</span></div>
       <div class="cat-rows">${QUICK.map((q) => { const n = itemsOf(q.id).length; return `<button class="cat-card tone-${q.tone}" data-act="go" data-to="#/read/${q.id}"><span class="cat-ic">${icon(q.icon)}</span><span class="cat-txt"><b>${q.title}</b><small>${catProgress(q.id) >= 1 ? 'مكتملة ✓' : plural(n, ['ذكر واحد', 'ذكران', 'أذكار', 'ذكراً'])}</small></span></button>`; }).join('')}</div>
     </section>
     <section class="block">

@@ -1,5 +1,7 @@
 // صيدلية الروح: صفحة الحالة (آية تواسي، ودعاء مأثور بعدّاد، ورسالة، ورابط للأذكار المناسبة)
 import { save, today } from '../store.js';
+import { hasDhikr } from '../encourage.js';
+import { rescheduleNotifications } from '../services.js';
 import { icon } from '../icons.js';
 import { num } from '../text.js';
 import { CATEGORY_BY_ID } from '../data/adhkar.js';
@@ -60,8 +62,10 @@ export function mount(root, param) {
     if (!left) {
       btn.classList.add('done');
       root.querySelector('[data-hint]').textContent = 'تقبّل الله دعاءك وأنزل على قلبك السكينة';
+      const first = !hasDhikr(today());
       today().r += f.count;
       save();
+      if (first) rescheduleNotifications();
     }
   });
 }

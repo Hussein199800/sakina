@@ -10,6 +10,7 @@ import { openSheet, toast, tapFeedback } from '../ui.js';
 import { registerText, toolsRow } from './dhikr.js';
 import { rescheduleNotifications } from '../services.js';
 import { go } from './common.js';
+import { slider, bindSlider } from './slider.js';
 
 export const full = true;
 export const tab = 'quran';
@@ -58,7 +59,33 @@ function pageHtml() {
     } else if (!html) html = '<p class="mushaf-text">';
     html += `<span class="ayah ${i === highlight ? 'hl' : ''} ${state.quran.bookmarks.indexOf(i) !== -1 ? 'marked' : ''}" data-ayah="${i}">${body} <span class="ayah-num" aria-label="الآية ${ay}">${num(ay)}</span></span> `;
   }
-  return `${html}</p>`;
+  return `${html}</p><span class="mushaf-pn" aria-hidden="true">${num(page)}</span>`;
+}
+
+// ---------- شكل الصفحة: من الشريط العلوي نفسه، والتغيير يظهر فوراً ----------
+const PAPERS = [['auto', 'تلقائي'], ['cream', 'كريمي'], ['white', 'أبيض'], ['green', 'أخضر'], ['night', 'ليلي']];
+const FRAMES = [['gold', 'مذهّب'], ['thin', 'رفيع'], ['none', 'بلا إطار']];
+const WEIGHTS = [[0, 'عادي'], [1, 'أثقل'], [2, 'الأثقل']];
+const leadLabel = (v) => (v < 212 ? 'متقارب' : v < 246 ? 'معتدل' : v < 275 ? 'مريح' : 'واسع');
+const pageStyle = () => `font-size:${state.quran.fontSize}px;--mp-lead:${state.quran.leading / 100}`;
+const pageLook = () => `paper-${state.quran.paper} frame-${state.quran.frame} weight-${state.quran.weight}`;
+const opts = (k, list) => `<div class="seg" role="group">${list.map(([v, label]) => `<button class="seg-btn ${state.quran[k] === v ? 'on' : ''}" data-act="m-look" data-k="${k}" data-v="${v}" aria-pressed="${state.quran[k] === v}">${label}</button>`).join('')}</div>`;
+function lookPanel() {
+  const q = state.quran;
+  return `<div class="ml-row"><b>الورق</b><div class="ml-papers">${PAPERS.map(([v, label]) => `<button class="ml-paper ${q.paper === v ? 'on' : ''}" data-act="m-look" data-k="paper" data-v="${v}" aria-pressed="${q.paper === v}"><i class="p-${v}"></i><span>${label}</span></button>`).join('')}</div></div>
+    <div class="ml-row"><b>الإطار</b>${opts('frame', FRAMES)}</div>
+    <div class="ml-row"><b>النص</b>${opts('weight', WEIGHTS)}</div>
+    ${slider({ id: 'lead', label: 'تباعد الأسطر', value: leadLabel(q.leading), min: 195, max: 300, step: 5, at: q.leading, from: 'متقارب', to: 'واسع' })}`;
+}
+function applyLook() {
+  const art = rootRef.querySelector('[data-page]');
+  art.className = `mushaf-page ${pageLook()}`;
+  art.style.setProperty('--mp-lead', state.quran.leading / 100);
+}
+function drawPanel() {
+  const box = rootRef.querySelector('[data-look]');
+  box.innerHTML = lookPanel();
+  bindSlider(box, 'lead', (v) => { state.quran.leading = v; applyLook(); return leadLabel(v); }, () => save());
 }
 
 export function render(param) {
@@ -66,10 +93,12 @@ export function render(param) {
   return `<header class="mushaf-bar">
       <button class="icon-btn" data-act="back" aria-label="رجوع">${icon('back')}</button>
       <button class="mb-title" data-act="m-jump"><b data-m-title>${pageTitle()}</b><small data-m-sub>الجزء ${num(juzOf(pageRange(page)[0]))} · الصفحة ${num(page)}</small></button>
+      <button class="icon-btn" data-act="m-look-open" aria-label="شكل الصفحة" aria-expanded="false">${icon('palette')}</button>
       <button class="icon-btn" data-act="m-font" data-d="-2" aria-label="تصغير الخط"><span class="rt-a">A-</span></button>
       <button class="icon-btn" data-act="m-font" data-d="2" aria-label="تكبير الخط"><span class="rt-a">A+</span></button>
+      <div class="mushaf-look" data-look hidden></div>
     </header>
-    <article class="mushaf-page" data-page style="font-size:${state.quran.fontSize}px">${pageHtml()}</article>
+    <article class="mushaf-page ${pageLook()}" data-page style="${pageStyle()}">${pageHtml()}</article>
     <footer class="mushaf-foot">
       <button class="nav-btn" data-act="m-prev" ${page <= 1 ? 'disabled' : ''} aria-label="الصفحة السابقة">${icon('back')}</button>
       <div class="mf-mid"><b>${num(page)}</b><small>من ${num(TOTAL_PAGES)}</small><span data-k-pill>${khatmaPill()}</span></div>
@@ -256,6 +285,22 @@ export const actions = {
   'm-next': () => next(rootRef),
   'm-prev': () => prev(rootRef),
   'm-jump': () => jumpSheet(),
+  'm-look-open': (el) => {
+    const box = rootRef.querySelector('[data-look]');
+    box.hidden = !box.hidden;
+    el.setAttribute('aria-expanded', !box.hidden);
+    el.classList.toggle('on', !box.hidden);
+    if (!box.hidden) drawPanel();
+  },
+  'm-look': (el) => {
+    const { k, v } = el.dataset;
+    state.quran[k] = k === 'weight' ? +v : v;
+    save();
+    applyLook();
+    drawPanel();
+    const same = rootRef.querySelector(`[data-look] [data-k="${k}"][data-v="${v}"]`);
+    if (same) same.focus({ preventScroll: true });
+  },
   'm-font': (el) => {
     state.quran.fontSize = Math.max(20, Math.min(44, state.quran.fontSize + +el.dataset.d));
     save();

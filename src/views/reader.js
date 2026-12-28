@@ -1,10 +1,11 @@
 // صفحة قراءة الأذكار: وضع الخشوع والتركيز (بطاقة واحدة + حلقة تقدّم) ووضع القائمة الكلاسيكي
-import { state, save, doneOf, holdDay } from '../store.js';
+import { state, save, doneOf, holdDay, dayKey } from '../store.js';
 import { icon } from '../icons.js';
 import { num, esc, plural } from '../text.js';
 import { CATEGORY_BY_ID } from '../data/adhkar.js';
-import { QUICK_BY_ID, QUICK_OF } from '../data/quick.js';
-import { itemsOf, countOnce, resetCat, catProgress, rescheduleNotifications } from '../services.js';
+import { QUICK_BY_ID, QUICK_OF, isCustomQuick } from '../data/quick.js';
+import { startReading, beat, stopReading, endReading, hasDhikr, timeLine, nextLine } from '../encourage.js';
+import { itemsOf, countOnce, resetCat, catProgress, dayRec, rescheduleNotifications } from '../services.js';
 import { ring, refresh } from './common.js';
 import { toolsRow } from './dhikr.js';
 import { tapFeedback, confirmSheet, toast, dhikrText, applyTheme } from '../ui.js';
@@ -38,7 +39,7 @@ function header() {
     <div class="rb-top">
       <button class="icon-btn" data-act="back" aria-label="رجوع">${icon('back')}</button>
       <div class="rb-title"><b>${titleOf(catId)}</b><small data-rb-count>${num(done)} من ${num(total)} مكتمل</small></div>
-      ${catId === 'mywird' ? `<button class="icon-btn" data-act="go" data-to="#/mywird" aria-label="تعديل وردي">${icon('edit')}</button>` : catId === 'custom' ? `<button class="icon-btn" data-act="custom-add" aria-label="إضافة">${icon('plus')}</button>` : `<button class="icon-btn" data-act="r-reset" aria-label="إعادة ضبط العداد">${icon('refresh')}</button>`}
+      ${catId === 'mywird' ? `<button class="icon-btn" data-act="go" data-to="#/mywird" aria-label="تعديل وردي">${icon('edit')}</button>` : QUICK_BY_ID[catId] ? `<button class="icon-btn" data-act="go" data-to="#/quick/${catId}" aria-label="تخصيص المختارات">${icon('edit')}</button>` : catId === 'custom' ? `<button class="icon-btn" data-act="custom-add" aria-label="إضافة">${icon('plus')}</button>` : `<button class="icon-btn" data-act="r-reset" aria-label="إعادة ضبط العداد">${icon('refresh')}</button>`}
     </div>
     <div class="rb-tools" role="toolbar" aria-label="أدوات القراءة">
       <button class="rt" data-act="r-font" data-d="-2" aria-label="تصغير الخط"><span class="rt-a">A-</span></button>
@@ -62,6 +63,26 @@ function counterLabel(it) {
   return left ? `${num(left)} / ${num(it.n)}` : '✓';
 }
 
+/** داخل الدائرة: المتبقي كبيراً، والعدد الكلي تحته، فلا ينكسر السطر مع ١٠٠ */
+function bigCount(it) {
+  const left = Math.max(0, it.n - doneOf(it.id));
+  return left ? `<b>${num(left)}</b><small>من ${num(it.n)}</small>` : '✓';
+}
+
+const undone = (from = 0) => items.findIndex((x, j) => j >= from && doneOf(x.id) < x.n);
+const short = (t, n = 6) => { const w = dhikrText(t).replace(/\s+/g, ' ').split(' '); return w.length > n ? `${w.slice(0, n).join(' ').replace(/[،,]$/, '')}…` : w.join(' '); };
+
+/** شريط الورد: المنتهي أخضر، ومكانك الآن أعرض بلون الثيم، والباقي خافت */
+function trail() {
+  if (items.length < 2) return '';
+  return `<div class="trail" aria-hidden="true">${items.map((x, j) => `<i class="${j === idx ? 'here' : doneOf(x.id) >= x.n ? 'ok' : ''}"></i>`).join('')}</div>`;
+}
+function nextHint() {
+  const n = undone(idx + 1);
+  if (n === -1 || !items.some((x) => doneOf(x.id) > 0)) return 'اضغط على البطاقة أو العداد للتسبيح';
+  return `التالي: <span class="amiri">${esc(items[n].h || short(items[n].t))}</span>`;
+}
+
 function focusView() {
   const it = items[idx];
   const done = doneOf(it.id);
@@ -77,21 +98,28 @@ function focusView() {
       <button class="nav-btn" data-act="r-prev" ${idx === 0 ? 'disabled' : ''} aria-label="السابق">${icon('back')}</button>
       <button class="big-counter ${isDone ? 'done' : ''}" data-tap-zone aria-label="عدّ: ${counterLabel(it)}">
         ${ring(done / it.n, 112, 8)}
-        <span class="bc-num" data-count>${counterLabel(it)}</span>
+        <span class="bc-num" data-big>${bigCount(it)}</span>
       </button>
       <button class="nav-btn" data-act="r-next" ${idx === items.length - 1 ? 'disabled' : ''} aria-label="التالي">${icon('chevron')}</button>
     </div>
-    <p class="tap-hint">اضغط على البطاقة أو العداد للتسبيح</p>
+    ${trail()}
+    <p class="tap-hint">${nextHint()}</p>
     ${toolsRow(`data-id="${it.id}"`, { fav: it.id, extraBtns: editBtn })}
   </div>`;
 }
 
+/** في القائمة: المنتهي سطر واحد يُفتح بلمسة، والحالي بإطار و«أنت هنا»، وبعده وسم «التالي» */
 function listView() {
-  return `<div class="dlist">${items.map((it, i) => {
+  const now = items[idx] && doneOf(items[idx].id) < items[idx].n ? idx : undone();
+  const next = now === -1 ? -1 : undone(now + 1);
+  return `${catProgress(catId) >= 1 ? doneNote() : ''}<div class="dlist">${items.map((it, i) => {
     const done = doneOf(it.id);
     const isDone = done >= it.n;
     const editBtn = it.cat === 'custom' ? `<button class="tool" data-act="custom-edit" data-id="${it.id}" aria-label="تعديل">${icon('edit')}</button>` : '';
-    return `<article class="d-card ${isDone ? 'done' : ''}" data-i="${i}" id="it-${i}">
+    return `<article class="d-card ${isDone ? 'done' : ''} ${i === now ? 'here' : i === next ? 'upnext' : ''}" data-i="${i}" id="it-${i}">
+      <button class="d-fold" data-fold aria-expanded="false"><span class="d-ok">${icon('check')}</span><b class="amiri">${esc(it.h || short(it.t))}</b>${icon('down')}</button>
+      <div class="d-body">
+      <span class="d-tag" data-tag>${i === now ? 'أنت هنا' : i === next ? 'التالي' : ''}</span>
       ${it.h ? `<h4>${esc(it.h)}</h4>` : ''}
       <p class="dhikr" data-tap-zone>${esc(dhikrText(it.t))}</p>
       ${meta(it)}
@@ -100,27 +128,48 @@ function listView() {
           ${ring(done / it.n, 40, 4)}<span data-count>${counterLabel(it)}</span>
         </button>
         ${toolsRow(`data-id="${it.id}"`, { fav: it.id, extraBtns: editBtn })}
-      </div>
+      </div></div>
     </article>`;
   }).join('')}</div>`;
+}
+
+/** ينقل علامتي «أنت هنا» و«التالي» دون إعادة رسم القائمة */
+function markList(root, now) {
+  const next = now === -1 ? -1 : undone(now + 1);
+  root.querySelectorAll('.d-card').forEach((c, i) => {
+    c.classList.toggle('here', i === now);
+    c.classList.toggle('upnext', i === next);
+    c.querySelector('[data-tag]').textContent = i === now ? 'أنت هنا' : i === next ? 'التالي' : '';
+  });
+}
+/** يعرض البطاقة في وسط المساحة تحت الشريط العلوي، أو من أولها إن كانت أطول من الشاشة */
+function showCard(card, behavior = 'smooth') {
+  card.scrollIntoView({ behavior, block: card.offsetHeight > window.innerHeight * 0.55 ? 'start' : 'center' });
+}
+
+function doneNote() {
+  return `<div class="card done-note"><span class="d-ok">${icon('check')}</span><div><b>تقبّل الله منك</b><p>${[timeLine(catId, esc(titleOf(catId))), nextLine()].filter(Boolean).join('. ')}</p></div></div>`;
 }
 
 /** رابط المختارات القصيرة داخل الورد، ورابط الورد الكامل داخل المختارات */
 function quickLink() {
   const q = QUICK_BY_ID[catId];
   if (q && catProgress(catId) >= 1) return '';
-  if (q) return `<div class="quick-bar"><span>${icon('info')} مختارات قصيرة بنصها وعددها كاملين، وليست الورد كله</span><button class="link-btn" data-act="go" data-to="#/read/${q.of}">فتح الورد الكامل ${icon('chevron')}</button></div>`;
+  if (q) return `<div class="quick-bar"><span>${icon('info')} ${isCustomQuick(catId) ? 'من اختيارك' : 'مختارات قصيرة بنصها وعددها الوارد'}، وليست الورد كله</span><button class="link-btn" data-act="go" data-to="#/quick/${catId}">تخصيص ${icon('chevron')}</button><button class="link-btn" data-act="go" data-to="#/read/${q.of}">فتح الورد الكامل ${icon('chevron')}</button></div>`;
   const s = QUICK_OF[catId];
   if (!s || catProgress(catId) > 0) return ''; // يظهر قبل البدء فقط
   const n = itemsOf(s.id).length;
   return `<div class="quick-bar"><span>${icon('route')} مسافر أو مشغول؟</span><button class="link-btn" data-act="go" data-to="#/read/${s.id}">${s.title} (${plural(n, ['ذكر واحد', 'ذكران', 'أذكار', 'ذكراً'])}) ${icon('chevron')}</button></div>`;
 }
 
+const spent = () => { const t = timeLine(catId, titleOf(catId)); return t ? `<p class="done-time">${icon('sun')} ${t}</p>` : ''; };
+
 function quickDone(q) {
   const full = catProgress(q.of) >= 1;
   return `<div class="done-screen">
     <div class="done-glow">${icon('check')}</div>
     <h2>تقبّل الله منك</h2>
+    ${spent()}
     <p>أتممت ${q.title}. ${full ? `وأتممت ${titleOf(q.of)} كاملة اليوم.` : `ما قرأته محسوب في «${titleOf(q.of)}»، وتبقى بقيته متاحة متى تيسّر لك.`}</p>
     <div class="row-btns">
       <button class="btn btn-primary" data-act="back">${icon('back')} العودة</button>
@@ -135,7 +184,8 @@ function doneScreen() {
   return `<div class="done-screen">
     <div class="done-glow">${icon('check')}</div>
     <h2>تقبّل الله منك</h2>
-    <p>أتممت ${titleOf(catId)} لهذا اليوم، جعلها الله حصناً لك ونوراً في قلبك.</p>
+    ${spent()}
+    <p>${nextLine()}</p>
     <div class="row-btns">
       <button class="btn btn-primary" data-act="back">${icon('back')} العودة</button>
       <button class="btn btn-ghost" data-act="r-review">مراجعة الأذكار</button>
@@ -174,11 +224,15 @@ function updateHeader(root) {
 
 function tap(root, i, scope) {
   const it = items[i];
+  beat(catId);
+  const first = !hasDhikr(dayRec(dayKey()));
   const res = countOnce(it, catId);
+  if (first && !res.already) rescheduleNotifications(); // عاد إلى الذكر: يُعاد حساب موعد «العودة»
   if (res.already) { if (state.settings.readMode === 'focus' && i < items.length - 1) moveTo(root, i + 1); return; }
   tapFeedback(res.catDone ? 'done' : res.itemDone ? 'item' : 'tap');
   const done = doneOf(it.id);
   scope.querySelectorAll('[data-count]').forEach((el) => { el.textContent = counterLabel(it); });
+  scope.querySelectorAll('[data-big]').forEach((el) => { el.innerHTML = bigCount(it); });
   const counter = scope.querySelector('.big-counter, .pill-counter');
   const big = counter.classList.contains('big-counter');
   counter.querySelector('.ring').outerHTML = ring(done / it.n, big ? 112 : 40, big ? 8 : 4);
@@ -186,28 +240,40 @@ function tap(root, i, scope) {
   void counter.offsetWidth;
   counter.classList.add('pulse');
   updateHeader(root);
+  const listMode = state.settings.readMode !== 'focus';
+  if (listMode && !res.itemDone && idx !== i) { idx = i; markList(root, i); }
   if (!res.itemDone) return;
   counter.classList.add('done');
-  (scope.querySelector('.focus-card') || scope).classList.add('done');
+  const fc = scope.querySelector('.focus-card');
+  if (fc) fc.classList.add('done');
   if (res.catDone) {
+    endReading();
     rescheduleNotifications(); // لا تظهر فقاعة اليوم بعد إتمام الأذكار
     clearTimeout(advanceTimer);
     advanceTimer = setTimeout(() => {
       review = false;
-      if (state.settings.readMode === 'focus') { refresh(); window.scrollTo(0, 0); }
-      else toast('تقبّل الله منك، أتممت الأذكار', 'sparkle');
+      refresh();
+      window.scrollTo(0, 0);
     }, 650);
     return;
   }
-  if (!state.settings.autoAdvance) return;
   clearTimeout(advanceTimer);
-  if (state.settings.readMode === 'focus') {
-    const next = items.findIndex((x, j) => j > i && doneOf(x.id) < x.n);
-    advanceTimer = setTimeout(() => moveTo(root, next === -1 ? Math.min(i + 1, items.length - 1) : next), 520);
-  } else {
-    const nextCard = root.querySelector(`#it-${i + 1}`);
-    if (nextCard) advanceTimer = setTimeout(() => nextCard.scrollIntoView({ behavior: 'smooth', block: 'center' }), 350);
+  if (listMode) {
+    const after = undone(i + 1);
+    idx = after === -1 ? undone() : after;
+    // مهلة قصيرة ليرى علامة الإتمام قبل أن تُطوى البطاقة
+    advanceTimer = setTimeout(() => {
+      // كل ما اكتمل، لا هذه وحدها: قد يُتمّ ذكرين متتابعين قبل انقضاء المهلة
+      root.querySelectorAll('.d-card').forEach((c, j) => c.classList.toggle('done', doneOf(items[j].id) >= items[j].n));
+      markList(root, idx);
+      const card = root.querySelector(`#it-${idx}`);
+      if (card && state.settings.autoAdvance) showCard(card);
+    }, 420);
+    return;
   }
+  if (!state.settings.autoAdvance) return;
+  const next = undone(i + 1);
+  advanceTimer = setTimeout(() => moveTo(root, next === -1 ? Math.min(i + 1, items.length - 1) : next), 520);
 }
 
 function moveTo(root, i) {
@@ -239,23 +305,35 @@ function bindFocus(root) {
 }
 
 let rootRef;
+const resumeReading = () => { if (items.length && catProgress(catId) < 1) startReading(); else endReading(); };
 export function mount(root, param, { restore } = {}) {
   rootRef = root;
   // ورد مفتوح عند منتصف الليل يُكمل ليوم بدايته
   holdDay(true);
+  resumeReading();
   bindFocus(root);
   const list = root.querySelector('.dlist');
   if (list) {
     list.addEventListener('click', (e) => {
+      const fold = e.target.closest('[data-fold]');
+      if (fold) { const open = fold.closest('.d-card').classList.toggle('open'); fold.setAttribute('aria-expanded', open); return; }
       if (!e.target.closest('[data-tap-zone]') || e.target.closest('[data-act]')) return;
       const card = e.target.closest('.d-card');
       tap(root, +card.dataset.i, card);
     });
+    // من نتيجة بحث: الذكر المطلوب مفتوحاً. وإلا فمكانك في الورد إن كنت بدأته
     const start = (param || '').split(':')[1];
-    if (start && !restore) { const el = root.querySelector(`#it-${start}`); if (el) setTimeout(() => el.scrollIntoView({ block: 'center' }), 60); }
+    const card = root.querySelector(`#it-${idx}`);
+    if (card && !restore && (start || (idx > 0 && catProgress(catId) < 1))) { if (start) card.classList.add('open'); setTimeout(() => showCard(card, 'auto'), 60); }
   }
 }
-export function unmount() { clearTimeout(advanceTimer); }
+export function unmount() { clearTimeout(advanceTimer); stopReading(catId); }
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('visibilitychange', () => {
+    if (!rootRef || !rootRef.querySelector('.reader-body')) return;
+    if (document.hidden) stopReading(catId); else resumeReading();
+  });
+}
 
 export const actions = {
   'r-font': (el) => {

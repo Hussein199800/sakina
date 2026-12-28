@@ -435,3 +435,9 @@ CATEGORIES.forEach((c) => c.items.forEach((it, i) => { it.id = `${c.id}-${i}`; i
 export const CATEGORY_BY_ID = {};
 export const ITEM_BY_ID = {};
 CATEGORIES.forEach((c) => { CATEGORY_BY_ID[c.id] = c; c.items.forEach((it) => { ITEM_BY_ID[it.id] = it; }); });
+
+/** الصيغة الأقصر الثابتة للتسبيح دبر الصلاة (عشراً عشراً)، للورد المختصر فقط ولا تدخل في الورد الكامل.
+ *  الحديث وتخريجه من https://www.islamweb.net/ar/fatwa/141244/ (عن عبد الله بن عمرو رضي الله عنهما) */
+const TEN = { v: '«خلتان لا يحصيهما رجل مسلم إلا دخل الجنة، ألا وهما يسير ومن يعمل بهما قليل: يسبّح الله في دبر كل صلاة عشراً، ويحمده عشراً، ويكبّره عشراً...».', s: 'رواه الخمسة، وقال الترمذي: حسن صحيح' };
+export const PRAYER_TEN = [3, 4, 5].map((i, k) => ({ ...CATEGORY_BY_ID.prayer.items[i], ...TEN, n: 10, id: `prayer-t${k}`, cat: 'prayer', h: 'عشراً عشراً' }));
+PRAYER_TEN.forEach((it) => { ITEM_BY_ID[it.id] = it; });

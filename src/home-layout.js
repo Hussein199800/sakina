@@ -7,9 +7,8 @@ import { QUICK } from './data/quick.js';
 export const HOME_CARDS = [
   { id: 'prayer', label: 'مواقيت الصلاة', icon: 'mosque' },
   { id: 'shortcuts', label: 'اختصاراتي', icon: 'grid' },
-  { id: 'feelings', label: 'بماذا يشعر قلبك؟', icon: 'heart' },
-  { id: 'wird', label: 'وردك الآن', icon: 'sparkle' },
   { id: 'quran', label: 'القرآن والختمة', icon: 'book' },
+  { id: 'feelings', label: 'بماذا يشعر قلبك؟', icon: 'heart' },
   { id: 'ayah', label: 'آية اليوم', icon: 'book' },
   { id: 'tasbih', label: 'المسبحة', icon: 'beads' },
   { id: 'names', label: 'اسم من أسماء الله', icon: 'star' },

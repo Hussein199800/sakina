@@ -62,3 +62,6 @@ export const actions = {
   // تبديل تبويب داخل الصفحة دون إضافة خطوة إلى سجل الرجوع
   'go-replace': (el) => window.location.replace(el.dataset.to),
 };
+
+/** صف اختيار بعلامة: نص الذكر كاملاً حتى أربعة أسطر، ومصدره تحته */
+export const pickRow = ({ act, id, on, h = '', t, s = '' }) => `<button class="ph-item ${on ? 'on' : ''}" data-act="${act}" data-id="${esc(id)}" role="checkbox" aria-checked="${on}"><div>${h ? `<small class="ph-h">${esc(num(h))}</small>` : ''}<b class="amiri">${esc(t)}</b><small>${esc(num(s))}</small></div><span class="ph-check">${icon('check')}</span></button>`;
